@@ -36,6 +36,56 @@ function parseSharePath(pathname) {
   };
 }
 
+function joinParts(parts, sep = ' · ') {
+  return parts.filter(Boolean).join(sep);
+}
+
+function buildRecipeTitle(recipe, book) {
+  const recipeTitle = recipe.title || recipe.name || 'Shared recipe';
+  const bookTitle = book.title || 'Shared cookbook';
+  return `${recipeTitle} · ${bookTitle} | Just the Recipes`;
+}
+
+function buildRecipeDescription(recipe, book) {
+  const bits = [];
+  if (recipe.description) bits.push(String(recipe.description).trim());
+  if (recipe.author) bits.push(`By ${recipe.author}`);
+  if (recipe.total_time) bits.push(`${recipe.total_time} total`);
+  else {
+    if (recipe.prep_time) bits.push(`${recipe.prep_time} prep`);
+    if (recipe.cook_time) bits.push(`${recipe.cook_time} cook`);
+  }
+  if (Array.isArray(recipe.categories) && recipe.categories.length) {
+    bits.push(recipe.categories.slice(0, 3).join(', '));
+  }
+  if (book.title) bits.push(`From ${book.title}`);
+  bits.push('Just the Recipes');
+
+  const text = joinParts(bits);
+  // Prefer ~80–160 chars when we have enough material; don't pad nonsense.
+  return text.length > 200 ? `${text.slice(0, 197).trim()}…` : text;
+}
+
+function buildCookbookTitle(book) {
+  return `${book.title || 'Shared cookbook'} | Just the Recipes`;
+}
+
+function buildCookbookDescription(book) {
+  const bits = [];
+  if (book.description) bits.push(String(book.description).trim());
+  bits.push('A shared cookbook on Just the Recipes — open the link to browse recipes.');
+  const text = joinParts(bits, ' ');
+  return text.length > 200 ? `${text.slice(0, 197).trim()}…` : text;
+}
+
+async function loadRecipeDoc(bookRef, slug) {
+  const byId = await bookRef.collection('recipes').doc(slug).get();
+  if (byId.exists) return byId.data();
+  const bySlug = await bookRef.collection('recipes').where('slug', '==', slug).limit(1).get();
+  if (bySlug.empty) return null;
+  return bySlug.docs[0].data();
+}
+
 async function loadShareMeta({ shareId, slug }) {
   const books = await db
     .collection('cookbooks')
@@ -47,8 +97,8 @@ async function loadShareMeta({ shareId, slug }) {
   if (books.empty) {
     return {
       status: 404,
-      title: 'Shared cookbook unavailable',
-      description: 'This shared cookbook is private or no longer available.',
+      title: 'Shared cookbook unavailable | Just the Recipes',
+      description: 'This shared cookbook is private or no longer available on Just the Recipes.',
       image: DEFAULT_IMAGE,
       url: `${SITE_ORIGIN}/s/${encodeURIComponent(shareId)}`,
     };
@@ -61,44 +111,28 @@ async function loadShareMeta({ shareId, slug }) {
   if (!slug) {
     return {
       status: 200,
-      title: book.title || 'Shared cookbook',
-      description: book.description || 'A shared cookbook on Just the Recipes.',
+      title: buildCookbookTitle(book),
+      description: buildCookbookDescription(book),
       image: book.coverImage || DEFAULT_IMAGE,
       url: cookbookUrl,
     };
   }
 
-  const recipeSnap = await bookDoc.ref.collection('recipes').doc(slug).get();
-  if (!recipeSnap.exists) {
-    const bySlug = await bookDoc.ref.collection('recipes').where('slug', '==', slug).limit(1).get();
-    if (bySlug.empty) {
-      return {
-        status: 404,
-        title: 'Recipe unavailable',
-        description: `Could not find that recipe in ${book.title || 'this cookbook'}.`,
-        image: DEFAULT_IMAGE,
-        url: `${cookbookUrl}/r/${encodeURIComponent(slug)}`,
-      };
-    }
-    const recipe = bySlug.docs[0].data();
+  const recipe = await loadRecipeDoc(bookDoc.ref, slug);
+  if (!recipe) {
     return {
-      status: 200,
-      title: recipe.title || recipe.name || 'Shared recipe',
-      description:
-        recipe.description ||
-        (recipe.author ? `By ${recipe.author} · ${book.title || 'Shared cookbook'}` : book.title || 'Shared recipe'),
-      image: recipe.images?.main || book.coverImage || DEFAULT_IMAGE,
+      status: 404,
+      title: 'Recipe unavailable | Just the Recipes',
+      description: `Could not find that recipe in ${book.title || 'this cookbook'}.`,
+      image: DEFAULT_IMAGE,
       url: `${cookbookUrl}/r/${encodeURIComponent(slug)}`,
     };
   }
 
-  const recipe = recipeSnap.data();
   return {
     status: 200,
-    title: recipe.title || recipe.name || 'Shared recipe',
-    description:
-      recipe.description ||
-      (recipe.author ? `By ${recipe.author} · ${book.title || 'Shared cookbook'}` : book.title || 'Shared recipe'),
+    title: buildRecipeTitle(recipe, book),
+    description: buildRecipeDescription(recipe, book),
     image: recipe.images?.main || book.coverImage || DEFAULT_IMAGE,
     url: `${cookbookUrl}/r/${encodeURIComponent(slug)}`,
   };
