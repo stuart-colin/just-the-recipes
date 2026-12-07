@@ -8,11 +8,11 @@ import {
 } from '@/components/ui/card';
 import StarRating from './StarRating';
 import { recipeDisplayTitle } from '@/lib/utils';
-import type { Recipe } from '@/types';
+import type { RecipeSummary } from '@/types';
 
 interface RecipeListProps {
-  recipes: Recipe[];
-  onRecipeSelect: (recipe: Recipe) => void;
+  recipes: RecipeSummary[];
+  onRecipeSelect: (recipe: RecipeSummary) => void;
 }
 
 const RecipeList = ({ recipes, onRecipeSelect }: RecipeListProps) => {

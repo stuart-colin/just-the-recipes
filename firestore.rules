@@ -51,6 +51,12 @@ service cloud.firestore {
           && request.resource.data.slug.size() > 0;
 
         allow delete: if isOwner(cookbookDoc(cookbookId).ownerId);
+
+        // Full recipe bodies (ingredients/instructions/notes) — loaded only on detail.
+        match /body/{bodyId} {
+          allow read: if canReadCookbook(cookbookId);
+          allow create, update, delete: if isOwner(cookbookDoc(cookbookId).ownerId);
+        }
       }
     }
 

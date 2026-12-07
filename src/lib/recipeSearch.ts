@@ -1,34 +1,31 @@
-import type { Recipe } from '@/types';
+import type { RecipeSummary } from '@/types';
 
-/** In-memory recipe filter used by owner and share cookbook views. */
-export function filterRecipes(recipes: Recipe[], searchTerm: string): Recipe[] {
+/** In-memory filter over lean recipe summaries (whole cookbook, not a page). */
+export function filterRecipes<T extends RecipeSummary>(recipes: T[], searchTerm: string): T[] {
   if (!searchTerm) return recipes;
-  const term = searchTerm.toLowerCase();
+  const term = searchTerm.toLowerCase().trim();
+  if (!term) return recipes;
 
   return recipes.filter((recipe) => {
     if (!recipe) return false;
-    const titleMatch = recipe.title?.toLowerCase().includes(term);
-    const authorMatch = recipe.author?.toLowerCase().includes(term);
 
-    const ingredientsMatch =
-      Array.isArray(recipe.ingredients) &&
-      recipe.ingredients.some((section) => {
-        if (!section || !Array.isArray(section.items)) return false;
-        return section.items.some((ingredient) => {
-          if (typeof ingredient === 'string') return ingredient.toLowerCase().includes(term);
-          if (ingredient && typeof ingredient.name === 'string') {
-            return ingredient.name.toLowerCase().includes(term);
-          }
-          return false;
-        });
-      });
+    if (typeof recipe.searchText === 'string' && recipe.searchText.includes(term)) {
+      return true;
+    }
 
-    const categoriesMatch =
+    // Fallback for docs not yet backfilled with searchText
+    if (recipe.title?.toLowerCase().includes(term)) return true;
+    if (recipe.author?.toLowerCase().includes(term)) return true;
+    if (recipe.name?.toLowerCase().includes(term)) return true;
+    if (
       Array.isArray(recipe.categories) &&
       recipe.categories.some(
         (category) => typeof category === 'string' && category.toLowerCase().includes(term)
-      );
+      )
+    ) {
+      return true;
+    }
 
-    return Boolean(titleMatch || authorMatch || ingredientsMatch || categoriesMatch);
+    return false;
   });
 }

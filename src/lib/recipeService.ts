@@ -15,14 +15,80 @@ import {
 import { db } from './firebase';
 import { slugify, sanitizeHttpUrl } from './utils';
 import { validateRecipeInput } from './validation';
-import { recipesCollectionPath, recipeDocPath } from './firestorePaths';
-import type { Recipe, RecipeInput } from '@/types';
+import { recipesCollectionPath, recipeDocPath, recipeBodyDocPath } from './firestorePaths';
+import { buildRecipeSearchText } from './recipeSearchText';
+import type { Recipe, RecipeInput, RecipeSummary } from '@/types';
+
+/** Fields stored on the parent recipe doc (list/search projection). */
+const SUMMARY_KEYS = [
+  'title',
+  'name',
+  'author',
+  'slug',
+  'categories',
+  'description',
+  'prep_time',
+  'cook_time',
+  'total_time',
+  'rating',
+  'images',
+  'searchText',
+  'cookbookId',
+] as const;
+
+/** Fields stored in recipes/{id}/body/full (loaded only on detail). */
+const BODY_KEYS = [
+  'ingredients',
+  'instructions',
+  'notes',
+  'source',
+  'servings',
+  'serving_size',
+  'calories_per_serving',
+  'inactive_time',
+] as const;
 
 function recipesCol(cookbookId: string) {
   return collection(db, ...recipesCollectionPath(cookbookId));
 }
 
-function mapRecipe(id: string, cookbookId: string, data: Record<string, unknown>): Recipe {
+function pickKeys(
+  data: Record<string, unknown>,
+  keys: readonly string[]
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (data[key] !== undefined) out[key] = data[key];
+  }
+  return out;
+}
+
+function mapRecipeSummary(id: string, cookbookId: string, data: Record<string, unknown>): RecipeSummary {
+  return {
+    id,
+    cookbookId,
+    title: String(data.title || data.name || 'Untitled Recipe'),
+    name: typeof data.name === 'string' ? data.name : undefined,
+    author: typeof data.author === 'string' ? data.author : undefined,
+    slug: String(data.slug || id),
+    categories: Array.isArray(data.categories) ? (data.categories as string[]) : undefined,
+    description: typeof data.description === 'string' ? data.description : undefined,
+    prep_time: typeof data.prep_time === 'string' ? data.prep_time : undefined,
+    cook_time: typeof data.cook_time === 'string' ? data.cook_time : undefined,
+    total_time: typeof data.total_time === 'string' ? data.total_time : undefined,
+    rating: data.rating as RecipeSummary['rating'],
+    images: data.images as RecipeSummary['images'],
+    searchText: typeof data.searchText === 'string' ? data.searchText : undefined,
+  };
+}
+
+function mapRecipe(
+  id: string,
+  cookbookId: string,
+  summary: Record<string, unknown>,
+  body: Record<string, unknown> = {}
+): Recipe {
+  const data = { ...summary, ...body };
   return {
     ...(data as Omit<Recipe, 'id' | 'cookbookId' | 'title' | 'slug'>),
     id,
@@ -71,19 +137,24 @@ function sanitizeRecipePayload(input: RecipeInput): Record<string, unknown> {
     title: validated.title,
     source: sanitizeHttpUrl(validated.source ?? undefined),
     images,
+    searchText: buildRecipeSearchText(validated),
   };
 }
 
+/**
+ * Live card/search list. Parent docs should only hold summary fields;
+ * run `npm run backfill:search-text` once to strip bodies from existing recipes.
+ */
 export function listenToCookbookRecipes(
   cookbookId: string,
-  callback: (recipes: Recipe[], error?: Error) => void
+  callback: (recipes: RecipeSummary[], error?: Error) => void
 ): Unsubscribe {
   const q = query(recipesCol(cookbookId), orderBy('title'));
   return onSnapshot(
     q,
     (snapshot) => {
       const recipes = snapshot.docs.map((d) =>
-        mapRecipe(d.id, cookbookId, d.data() as Record<string, unknown>)
+        mapRecipeSummary(d.id, cookbookId, d.data() as Record<string, unknown>)
       );
       callback(recipes);
     },
@@ -93,15 +164,21 @@ export function listenToCookbookRecipes(
 
 export async function getRecipeBySlug(cookbookId: string, slug: string): Promise<Recipe | null> {
   if (!slug) return null;
-  const byId = await getDoc(doc(db, ...recipeDocPath(cookbookId, slug)));
-  if (byId.exists()) {
-    return mapRecipe(byId.id, cookbookId, byId.data() as Record<string, unknown>);
+
+  let summarySnap = await getDoc(doc(db, ...recipeDocPath(cookbookId, slug)));
+  if (!summarySnap.exists()) {
+    const q = query(recipesCol(cookbookId), where('slug', '==', slug), limit(1));
+    const bySlug = await getDocs(q);
+    if (bySlug.empty) return null;
+    summarySnap = bySlug.docs[0];
   }
-  const q = query(recipesCol(cookbookId), where('slug', '==', slug), limit(1));
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const d = snap.docs[0];
-  return mapRecipe(d.id, cookbookId, d.data() as Record<string, unknown>);
+
+  const summary = summarySnap.data() as Record<string, unknown>;
+  const bodySnap = await getDoc(doc(db, ...recipeBodyDocPath(cookbookId, summarySnap.id)));
+  const body = bodySnap.exists() ? (bodySnap.data() as Record<string, unknown>) : {};
+
+  // Legacy docs may still carry body fields on the parent until backfill runs.
+  return mapRecipe(summarySnap.id, cookbookId, summary, body);
 }
 
 export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput): Promise<Recipe> {
@@ -110,37 +187,18 @@ export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput
   const baseSlug = slugify(String(payload.slug || title));
   const slug = await uniqueSlug(cookbookId, baseSlug);
 
-  const toSave = {
-    ...payload,
+  const summary = {
+    ...pickKeys(payload, SUMMARY_KEYS),
     title,
     slug,
     cookbookId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  const body = pickKeys(payload, BODY_KEYS);
 
-  await setDoc(doc(db, ...recipeDocPath(cookbookId, slug)), toSave);
+  await setDoc(doc(db, ...recipeDocPath(cookbookId, slug)), summary);
+  await setDoc(doc(db, ...recipeBodyDocPath(cookbookId, slug)), body);
 
-  return {
-    id: slug,
-    cookbookId,
-    title,
-    slug,
-    author: payload.author as string | undefined,
-    ingredients: payload.ingredients as Recipe['ingredients'],
-    categories: payload.categories as Recipe['categories'],
-    instructions: payload.instructions as Recipe['instructions'],
-    images: payload.images as Recipe['images'],
-    description: payload.description as string | undefined,
-    source: payload.source as string | undefined,
-    prep_time: payload.prep_time as string | undefined,
-    cook_time: payload.cook_time as string | undefined,
-    inactive_time: payload.inactive_time as string | undefined,
-    total_time: payload.total_time as string | undefined,
-    servings: payload.servings as Recipe['servings'],
-    serving_size: payload.serving_size as string | undefined,
-    calories_per_serving: payload.calories_per_serving as Recipe['calories_per_serving'],
-    rating: payload.rating as Recipe['rating'],
-    notes: payload.notes as Recipe['notes'],
-  };
+  return mapRecipe(slug, cookbookId, summary, body);
 }

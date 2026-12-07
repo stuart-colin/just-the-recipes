@@ -18,6 +18,14 @@ export function recipeDocPath(cookbookId: string, recipeId: string): [string, st
   return [COLLECTIONS.cookbooks, cookbookId, COLLECTIONS.recipes, recipeId];
 }
 
+/** Heavy recipe fields live here so list listeners stay small. */
+export function recipeBodyDocPath(
+  cookbookId: string,
+  recipeId: string
+): [string, string, string, string, string, string] {
+  return [COLLECTIONS.cookbooks, cookbookId, COLLECTIONS.recipes, recipeId, 'body', 'full'];
+}
+
 export function userDocPath(uid: string): [string, string] {
   return [COLLECTIONS.users, uid];
 }

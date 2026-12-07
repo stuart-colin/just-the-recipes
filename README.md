@@ -29,6 +29,19 @@ npm run deploy:hosting
 
 Live site: https://just-the-recipes.web.app
 
+## List loading
+
+Cookbook grids listen to **lean parent recipe docs** (card fields + `searchText`). Ingredients, instructions, and notes live in `recipes/{id}/body/full` and load only when you open a recipe.
+
+Search still runs across the **whole cookbook** in memory via `searchText` (title, author, categories, ingredient names) — no pagination, so filtering is never limited to “the current page.”
+
+New recipes are split automatically. For existing docs (and to strip heavy fields off parents):
+
+```bash
+npm run deploy:rules
+npm run backfill:search-text
+```
+
 ## Sharing
 
 - In a cookbook you own, click **Share cookbook** to set visibility to `unlisted` and copy `/s/:shareId`.
@@ -60,6 +73,7 @@ OWNER_UID=yourAuthUid npm run migrate:cookbooks
 | `npm run deploy:rules` | Deploy Firestore rules + indexes |
 | `npm run deploy:hosting` | Build and deploy Firebase Hosting |
 | `npm run migrate:cookbooks` | One-time legacy data migration |
+| `npm run backfill:search-text` | Add `searchText` on existing recipes for lean list search |
 
 ## Env vars
 

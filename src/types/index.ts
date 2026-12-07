@@ -63,10 +63,31 @@ export interface Recipe {
   calories_per_serving?: number | string | null;
   rating?: { average?: string | number; votes?: string | number };
   notes?: string[];
+  /** Lowercased blob of title/author/categories/ingredient names for list search. */
+  searchText?: string;
   slug: string;
   createdAt?: Timestamp | Date;
   updatedAt?: Timestamp | Date;
 }
+
+/** Card/list projection — no ingredients, instructions, or notes payloads. */
+export type RecipeSummary = Pick<
+  Recipe,
+  | 'id'
+  | 'cookbookId'
+  | 'title'
+  | 'author'
+  | 'name'
+  | 'slug'
+  | 'categories'
+  | 'description'
+  | 'prep_time'
+  | 'cook_time'
+  | 'total_time'
+  | 'rating'
+  | 'images'
+  | 'searchText'
+>;
 
 export type RecipeInput = Omit<Recipe, 'id' | 'slug' | 'createdAt' | 'updatedAt' | 'cookbookId'> & {
   slug?: string;

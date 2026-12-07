@@ -6,7 +6,7 @@ import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { useToMakeListener } from '@/hooks/useToMakeListener';
 import { getCookbookById, updateCookbookVisibility } from '@/lib/cookbookService';
 import { addToMakeItem, removeToMakeItem } from '@/lib/toMakeService';
-import type { Recipe, Cookbook } from '@/types';
+import type { RecipeSummary, Cookbook } from '@/types';
 import { filterRecipes } from '@/lib/recipeSearch';
 import SearchBar from '@/components/SearchBar';
 import RecipeList from '@/components/RecipeList';
@@ -60,7 +60,7 @@ export default function CookbookPage() {
 
   const filteredRecipes = useMemo(() => filterRecipes(recipes, searchTerm), [recipes, searchTerm]);
 
-  const onRecipeSelect = (recipe: Recipe) => {
+  const onRecipeSelect = (recipe: RecipeSummary) => {
     if (!recipe.slug) {
       console.error('Recipe missing slug', recipe);
       return;
