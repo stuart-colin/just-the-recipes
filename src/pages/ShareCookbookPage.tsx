@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getCookbookByShareId } from '@/lib/cookbookService';
 import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
+import { filterRecipes } from '@/lib/recipeSearch';
 import type { Cookbook, Recipe } from '@/types';
 import SearchBar from '@/components/SearchBar';
 import RecipeList from '@/components/RecipeList';
@@ -34,11 +35,7 @@ export default function ShareCookbookPage() {
     };
   }, [shareId]);
 
-  const filtered = useMemo(() => {
-    if (!searchTerm) return recipes;
-    const term = searchTerm.toLowerCase();
-    return recipes.filter((r) => r.title?.toLowerCase().includes(term) || r.author?.toLowerCase().includes(term));
-  }, [recipes, searchTerm]);
+  const filtered = useMemo(() => filterRecipes(recipes, searchTerm), [recipes, searchTerm]);
 
   const onSelect = (recipe: Recipe) => {
     navigate(`/s/${shareId}/r/${recipe.slug}`);

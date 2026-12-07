@@ -16,6 +16,7 @@
 # next.js (legacy)
 /.next/
 /out/
+next-env.d.ts
 
 # vite
 /dist
@@ -46,11 +47,8 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
-#private keys
-
-#recipes and other offline files
-recipes
+# recipes and other offline files
+/recipes/
 upload-recipes.mjs
 convert-recipes.mjs

@@ -11,10 +11,11 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { isAllowedHttpUrl, slugify } from './utils';
+import { toMakeCollectionPath, toMakeDocPath } from './firestorePaths';
 import type { ToMakeRecipeItem } from '@/types';
 
 function toMakeCol(uid: string) {
-  return collection(db, 'users', uid, 'toMake');
+  return collection(db, ...toMakeCollectionPath(uid));
 }
 
 function deterministicId(title: string, source: string): string {
@@ -68,7 +69,7 @@ export async function addToMakeItem(
   }
 
   const id = deterministicId(title, source);
-  await setDoc(doc(db, 'users', uid, 'toMake', id), {
+  await setDoc(doc(db, ...toMakeDocPath(uid, id)), {
     title,
     source,
     addedAt: serverTimestamp(),
@@ -79,5 +80,5 @@ export async function addToMakeItem(
 
 export async function removeToMakeItem(uid: string, itemId: string): Promise<void> {
   if (!itemId) throw new Error('Cannot remove item: missing id.');
-  await deleteDoc(doc(db, 'users', uid, 'toMake', itemId));
+  await deleteDoc(doc(db, ...toMakeDocPath(uid, itemId)));
 }

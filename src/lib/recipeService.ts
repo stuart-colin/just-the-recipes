@@ -10,22 +10,21 @@ import {
   onSnapshot,
   serverTimestamp,
   limit,
-  deleteDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { slugify, sanitizeHttpUrl } from './utils';
 import { validateRecipeInput } from './validation';
+import { recipesCollectionPath, recipeDocPath } from './firestorePaths';
 import type { Recipe, RecipeInput } from '@/types';
 
 function recipesCol(cookbookId: string) {
-  return collection(db, 'cookbooks', cookbookId, 'recipes');
+  return collection(db, ...recipesCollectionPath(cookbookId));
 }
 
 function mapRecipe(id: string, cookbookId: string, data: Record<string, unknown>): Recipe {
-  const { id: _ignored, ...rest } = data;
   return {
-    ...(rest as Omit<Recipe, 'id' | 'cookbookId' | 'title' | 'slug'>),
+    ...(data as Omit<Recipe, 'id' | 'cookbookId' | 'title' | 'slug'>),
     id,
     cookbookId,
     title: String(data.title || data.name || 'Untitled Recipe'),
@@ -37,7 +36,7 @@ async function uniqueSlug(cookbookId: string, baseSlug: string): Promise<string>
   let candidate = baseSlug || `recipe-${Date.now()}`;
   let attempt = 0;
   while (attempt < 50) {
-    const snap = await getDoc(doc(db, 'cookbooks', cookbookId, 'recipes', candidate));
+    const snap = await getDoc(doc(db, ...recipeDocPath(cookbookId, candidate)));
     if (!snap.exists()) {
       const q = query(recipesCol(cookbookId), where('slug', '==', candidate), limit(1));
       const bySlug = await getDocs(q);
@@ -94,7 +93,7 @@ export function listenToCookbookRecipes(
 
 export async function getRecipeBySlug(cookbookId: string, slug: string): Promise<Recipe | null> {
   if (!slug) return null;
-  const byId = await getDoc(doc(db, 'cookbooks', cookbookId, 'recipes', slug));
+  const byId = await getDoc(doc(db, ...recipeDocPath(cookbookId, slug)));
   if (byId.exists()) {
     return mapRecipe(byId.id, cookbookId, byId.data() as Record<string, unknown>);
   }
@@ -103,12 +102,6 @@ export async function getRecipeBySlug(cookbookId: string, slug: string): Promise
   if (snap.empty) return null;
   const d = snap.docs[0];
   return mapRecipe(d.id, cookbookId, d.data() as Record<string, unknown>);
-}
-
-export async function getRecipeById(cookbookId: string, recipeId: string): Promise<Recipe | null> {
-  const snap = await getDoc(doc(db, 'cookbooks', cookbookId, 'recipes', recipeId));
-  if (!snap.exists()) return null;
-  return mapRecipe(snap.id, cookbookId, snap.data() as Record<string, unknown>);
 }
 
 export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput): Promise<Recipe> {
@@ -126,7 +119,7 @@ export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput
     updatedAt: serverTimestamp(),
   };
 
-  await setDoc(doc(db, 'cookbooks', cookbookId, 'recipes', slug), toSave);
+  await setDoc(doc(db, ...recipeDocPath(cookbookId, slug)), toSave);
 
   return {
     id: slug,
@@ -150,8 +143,4 @@ export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput
     rating: payload.rating as Recipe['rating'],
     notes: payload.notes as Recipe['notes'],
   };
-}
-
-export async function deleteRecipe(cookbookId: string, recipeId: string): Promise<void> {
-  await deleteDoc(doc(db, 'cookbooks', cookbookId, 'recipes', recipeId));
 }

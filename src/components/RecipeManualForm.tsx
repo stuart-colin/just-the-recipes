@@ -4,253 +4,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PlusCircle, XCircle } from 'lucide-react';
 import { useDynamicList } from '@/hooks/useDynamicList';
+import { canAddGroupTitle, findDuplicateGroupTitle } from '@/lib/namedGroups';
+import {
+  initialRecipeState,
+  recipeReducer,
+  type IngredientGroupForm,
+  type InstructionGroupForm,
+} from '@/lib/recipeFormReducer';
 import InlineEditable from './InlineEditable';
 import RecipeSectionGroup from './RecipeSectionGroup';
 import type { RecipeInput } from '@/types';
-
-interface IngredientItemForm {
-  name: string;
-  quantity: number | null;
-  unit: string;
-  description: string;
-}
-
-interface IngredientGroupForm {
-  id: string;
-  title: string;
-  items: IngredientItemForm[];
-}
-
-interface InstructionGroupForm {
-  id: string;
-  title: string;
-  steps: string[];
-}
-
-interface RecipeFormState {
-  title: string;
-  author: string;
-  source: string;
-  servings: number | null;
-  serving_size: string;
-  calories_per_serving: number | null;
-  prep_time: string;
-  cook_time: string;
-  inactive_time: string;
-  total_time: string;
-  rating: { average: string; votes: string };
-  categories: string[];
-  images: { main: string; gallery: string[] };
-  ingredients: IngredientGroupForm[];
-  instructions: InstructionGroupForm[];
-  notes: string[];
-}
-
-type RecipeAction =
-  | { type: 'UPDATE_FIELD'; payload: { name: string; value: string } }
-  | { type: 'UPDATE_NESTED_FIELD'; payload: { parentKey: string; childKey: string; value: string } }
-  | { type: 'ADD_INGREDIENT_GROUP'; payload: { title: string; id: string } }
-  | { type: 'REMOVE_INGREDIENT_GROUP'; payload: { groupId: string } }
-  | { type: 'UPDATE_INGREDIENT_GROUP_NAME'; payload: { groupId: string; newName: string } }
-  | { type: 'ADD_INGREDIENT_ITEM'; payload: { groupId: string } }
-  | { type: 'REMOVE_INGREDIENT_ITEM'; payload: { groupId: string; itemIndex: number } }
-  | { type: 'UPDATE_INGREDIENT_ITEM'; payload: { groupId: string; itemIndex: number; field: string; value: string } }
-  | { type: 'ADD_INSTRUCTION_GROUP'; payload: { title: string; id: string } }
-  | { type: 'REMOVE_INSTRUCTION_GROUP'; payload: { groupId: string } }
-  | { type: 'UPDATE_INSTRUCTION_GROUP_NAME'; payload: { groupId: string; newName: string } }
-  | { type: 'ADD_INSTRUCTION_STEP'; payload: { groupId: string } }
-  | { type: 'REMOVE_INSTRUCTION_STEP'; payload: { groupId: string; stepIndex: number } }
-  | { type: 'UPDATE_INSTRUCTION_STEP'; payload: { groupId: string; stepIndex: number; value: string } }
-  | { type: 'RESET_FORM' };
-
-const createInitialRecipeState = (): RecipeFormState => ({
-  title: '',
-  author: '',
-  source: '',
-  servings: null,
-  serving_size: '',
-  calories_per_serving: null,
-  prep_time: '',
-  cook_time: '',
-  inactive_time: '',
-  total_time: '',
-  rating: { average: '', votes: '' },
-  categories: [],
-  images: { main: '', gallery: [] },
-  ingredients: [
-    {
-      id: `ingredient-group-${Date.now()}`,
-      title: 'Main Ingredients',
-      items: [{ name: '', quantity: null, unit: '', description: '' }],
-    },
-  ],
-  instructions: [
-    {
-      id: `preparation-group-${Date.now()}`,
-      title: 'Main Steps',
-      steps: [''],
-    },
-  ],
-  notes: [],
-});
-
-const initialRecipeState = createInitialRecipeState();
-
-const recipeReducer = (state: RecipeFormState, action: RecipeAction): RecipeFormState => {
-  switch (action.type) {
-    case 'UPDATE_FIELD': {
-      const { name, value } = action.payload;
-      if (name === 'servings' || name === 'calories_per_serving') {
-        const numValue = parseFloat(value);
-        return { ...state, [name]: value === '' ? null : Number.isNaN(numValue) ? null : numValue };
-      }
-      return { ...state, [name]: value };
-    }
-    case 'UPDATE_NESTED_FIELD': {
-      const { parentKey, childKey, value } = action.payload;
-      const parent = state[parentKey as keyof RecipeFormState];
-      if (parent && typeof parent === 'object' && !Array.isArray(parent)) {
-        return {
-          ...state,
-          [parentKey]: {
-            ...(parent as Record<string, unknown>),
-            [childKey]: value,
-          },
-        };
-      }
-      return state;
-    }
-    case 'ADD_INGREDIENT_GROUP': {
-      const { title, id } = action.payload;
-      const currentIngredients = Array.isArray(state.ingredients) ? state.ingredients : [];
-      return {
-        ...state,
-        ingredients: [
-          ...currentIngredients,
-          { id, title, items: [{ name: '', quantity: null, unit: '', description: '' }] },
-        ],
-      };
-    }
-    case 'REMOVE_INGREDIENT_GROUP':
-      return {
-        ...state,
-        ingredients: state.ingredients.filter((group) => group.id !== action.payload.groupId),
-      };
-    case 'UPDATE_INGREDIENT_GROUP_NAME': {
-      const { groupId, newName } = action.payload;
-      return {
-        ...state,
-        ingredients: state.ingredients.map((group) =>
-          group.id === groupId ? { ...group, title: newName } : group
-        ),
-      };
-    }
-    case 'ADD_INGREDIENT_ITEM': {
-      const { groupId } = action.payload;
-      return {
-        ...state,
-        ingredients: state.ingredients.map((group) =>
-          group.id === groupId
-            ? {
-                ...group,
-                items: [...group.items, { name: '', quantity: null, unit: '', description: '' }],
-              }
-            : group
-        ),
-      };
-    }
-    case 'REMOVE_INGREDIENT_ITEM': {
-      const { groupId, itemIndex } = action.payload;
-      return {
-        ...state,
-        ingredients: state.ingredients.map((group) =>
-          group.id === groupId
-            ? { ...group, items: group.items.filter((_, i) => i !== itemIndex) }
-            : group
-        ),
-      };
-    }
-    case 'UPDATE_INGREDIENT_ITEM': {
-      const { groupId, itemIndex, field, value } = action.payload;
-      return {
-        ...state,
-        ingredients: state.ingredients.map((group) => {
-          if (group.id !== groupId) return group;
-          const updatedItems = group.items.map((item, idx) => {
-            if (idx !== itemIndex) return item;
-            if (field === 'quantity') {
-              const numValue = parseFloat(value);
-              return {
-                ...item,
-                quantity: value === '' ? null : Number.isNaN(numValue) ? null : numValue,
-              };
-            }
-            return { ...item, [field]: value };
-          });
-          return { ...group, items: updatedItems };
-        }),
-      };
-    }
-    case 'ADD_INSTRUCTION_GROUP': {
-      const { title, id } = action.payload;
-      const currentInstructions = Array.isArray(state.instructions) ? state.instructions : [];
-      return {
-        ...state,
-        instructions: [...currentInstructions, { id, title, steps: [''] }],
-      };
-    }
-    case 'REMOVE_INSTRUCTION_GROUP':
-      return {
-        ...state,
-        instructions: state.instructions.filter((group) => group.id !== action.payload.groupId),
-      };
-    case 'UPDATE_INSTRUCTION_GROUP_NAME': {
-      const { groupId, newName } = action.payload;
-      return {
-        ...state,
-        instructions: state.instructions.map((group) =>
-          group.id === groupId ? { ...group, title: newName } : group
-        ),
-      };
-    }
-    case 'ADD_INSTRUCTION_STEP': {
-      const { groupId } = action.payload;
-      return {
-        ...state,
-        instructions: state.instructions.map((group) =>
-          group.id === groupId ? { ...group, steps: [...group.steps, ''] } : group
-        ),
-      };
-    }
-    case 'REMOVE_INSTRUCTION_STEP': {
-      const { groupId, stepIndex } = action.payload;
-      return {
-        ...state,
-        instructions: state.instructions.map((group) =>
-          group.id === groupId
-            ? { ...group, steps: group.steps.filter((_, i) => i !== stepIndex) }
-            : group
-        ),
-      };
-    }
-    case 'UPDATE_INSTRUCTION_STEP': {
-      const { groupId, stepIndex, value } = action.payload;
-      return {
-        ...state,
-        instructions: state.instructions.map((group) => {
-          if (group.id !== groupId) return group;
-          const updatedSteps = [...group.steps];
-          updatedSteps[stepIndex] = value;
-          return { ...group, steps: updatedSteps };
-        }),
-      };
-    }
-    case 'RESET_FORM':
-      return createInitialRecipeState();
-    default:
-      return state;
-  }
-};
 
 interface RecipeManualFormProps {
   onSubmit: (data: RecipeInput) => Promise<boolean>;
@@ -299,15 +62,19 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
   const [newIngredientGroupName, setNewIngredientGroupName] = useState('');
 
   const handleAddIngredientGroup = () => {
-    const trimmedGroupName = newIngredientGroupName.trim();
-    const currentIngredients = Array.isArray(recipeData.ingredients) ? recipeData.ingredients : [];
-    if (trimmedGroupName && !currentIngredients.find((group) => group.title === trimmedGroupName)) {
-      const newGroupId = `ingredient-group-${Date.now()}-${currentIngredients.length}`;
-      dispatch({ type: 'ADD_INGREDIENT_GROUP', payload: { title: trimmedGroupName, id: newGroupId } });
-      setNewIngredientGroupName('');
-    } else if (currentIngredients.find((group) => group.title === trimmedGroupName)) {
-      alert('Ingredient group name already exists.');
+    const result = canAddGroupTitle(recipeData.ingredients, newIngredientGroupName);
+    if (!result.ok) {
+      if (result.reason === 'duplicate') alert('Ingredient group name already exists.');
+      return;
     }
+    dispatch({
+      type: 'ADD_INGREDIENT_GROUP',
+      payload: {
+        title: result.title,
+        id: `ingredient-group-${Date.now()}-${recipeData.ingredients.length}`,
+      },
+    });
+    setNewIngredientGroupName('');
   };
 
   const handleRemoveIngredientGroup = (groupIdToRemove: string) => {
@@ -320,19 +87,15 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     newName: string
   ) => {
     const trimmedNewName = newName.trim();
-    if (trimmedNewName) {
-      const nameExistsInOtherGroup = recipeData.ingredients.some(
-        (group) => group.id !== groupIdToChange && group.title === trimmedNewName
-      );
-      if (nameExistsInOtherGroup) {
-        alert('New ingredient group name already exists.');
-        return;
-      }
-      dispatch({
-        type: 'UPDATE_INGREDIENT_GROUP_NAME',
-        payload: { groupId: groupIdToChange, newName: trimmedNewName },
-      });
+    if (!trimmedNewName) return;
+    if (findDuplicateGroupTitle(recipeData.ingredients, trimmedNewName, groupIdToChange)) {
+      alert('New ingredient group name already exists.');
+      return;
     }
+    dispatch({
+      type: 'UPDATE_INGREDIENT_GROUP_NAME',
+      payload: { groupId: groupIdToChange, newName: trimmedNewName },
+    });
   };
 
   const handleAddIngredientItem = (groupId: string) => {
@@ -361,23 +124,19 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
   const [newInstructionGroupNameState, setNewInstructionGroupNameState] = useState('');
 
   const handleAddInstructionGroup = () => {
-    const trimmedGroupName = newInstructionGroupNameState.trim();
-    const currentInstructions = Array.isArray(recipeData.instructions)
-      ? recipeData.instructions
-      : [];
-    if (
-      trimmedGroupName &&
-      !currentInstructions.find((group) => group.title === trimmedGroupName)
-    ) {
-      const newGroupId = `instr-group-${Date.now()}-${currentInstructions.length}`;
-      dispatch({
-        type: 'ADD_INSTRUCTION_GROUP',
-        payload: { title: trimmedGroupName, id: newGroupId },
-      });
-      setNewInstructionGroupNameState('');
-    } else if (currentInstructions.find((group) => group.title === trimmedGroupName)) {
-      alert('Preparation group name already exists.');
+    const result = canAddGroupTitle(recipeData.instructions, newInstructionGroupNameState);
+    if (!result.ok) {
+      if (result.reason === 'duplicate') alert('Preparation group name already exists.');
+      return;
     }
+    dispatch({
+      type: 'ADD_INSTRUCTION_GROUP',
+      payload: {
+        title: result.title,
+        id: `instr-group-${Date.now()}-${recipeData.instructions.length}`,
+      },
+    });
+    setNewInstructionGroupNameState('');
   };
 
   const handleRemoveInstructionGroup = (groupIdToRemove: string) => {
@@ -390,19 +149,15 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     newName: string
   ) => {
     const trimmedNewName = newName.trim();
-    if (trimmedNewName) {
-      const nameExistsInOtherGroup = recipeData.instructions.some(
-        (group) => group.id !== groupIdToChange && group.title === trimmedNewName
-      );
-      if (nameExistsInOtherGroup) {
-        alert('New preparation group name already exists.');
-        return;
-      }
-      dispatch({
-        type: 'UPDATE_INSTRUCTION_GROUP_NAME',
-        payload: { groupId: groupIdToChange, newName: trimmedNewName },
-      });
+    if (!trimmedNewName) return;
+    if (findDuplicateGroupTitle(recipeData.instructions, trimmedNewName, groupIdToChange)) {
+      alert('New preparation group name already exists.');
+      return;
     }
+    dispatch({
+      type: 'UPDATE_INSTRUCTION_GROUP_NAME',
+      payload: { groupId: groupIdToChange, newName: trimmedNewName },
+    });
   };
 
   const handleAddInstructionStep = (groupId: string) => {
@@ -442,42 +197,36 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     const flushedGallery = flushGallery();
     const flushedNotes = flushNotes();
 
-    let ingredientsSource = recipeData.ingredients;
-    let instructionsSource = recipeData.instructions;
+    let ingredientsSource: IngredientGroupForm[] = recipeData.ingredients;
+    let instructionsSource: InstructionGroupForm[] = recipeData.instructions;
 
-    const pendingIngName = newIngredientGroupName.trim();
-    if (
-      pendingIngName &&
-      !ingredientsSource.find((group) => group.title === pendingIngName)
-    ) {
+    const pendingIng = canAddGroupTitle(ingredientsSource, newIngredientGroupName);
+    if (pendingIng.ok) {
       ingredientsSource = [
         ...ingredientsSource,
         {
           id: `ingredient-group-${Date.now()}-flush`,
-          title: pendingIngName,
+          title: pendingIng.title,
           items: [{ name: '', quantity: null, unit: '', description: '' }],
         },
       ];
       setNewIngredientGroupName('');
     }
 
-    const pendingInstrName = newInstructionGroupNameState.trim();
-    if (
-      pendingInstrName &&
-      !instructionsSource.find((group) => group.title === pendingInstrName)
-    ) {
+    const pendingInstr = canAddGroupTitle(instructionsSource, newInstructionGroupNameState);
+    if (pendingInstr.ok) {
       instructionsSource = [
         ...instructionsSource,
         {
           id: `instr-group-${Date.now()}-flush`,
-          title: pendingInstrName,
+          title: pendingInstr.title,
           steps: [''],
         },
       ];
       setNewInstructionGroupNameState('');
     }
 
-    const ingredientsForSubmission = (Array.isArray(ingredientsSource) ? ingredientsSource : [])
+    const ingredientsForSubmission = ingredientsSource
       .map((group) => ({
         ...group,
         items: group.items.filter(
@@ -490,7 +239,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
       }))
       .filter((group) => group.title?.trim() && group.items.length > 0);
 
-    const instructionsForSubmission = (Array.isArray(instructionsSource) ? instructionsSource : [])
+    const instructionsForSubmission = instructionsSource
       .map((group) => ({
         ...group,
         steps: group.steps.filter((step) => step.trim()),
@@ -724,85 +473,83 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
           <div className="md:col-span-2 space-y-6">
             <div>
               <h3 className="text-xl font-semibold mb-2">Ingredients</h3>
-              {(Array.isArray(recipeData.ingredients) ? recipeData.ingredients : []).map(
-                (group) => (
-                  <RecipeSectionGroup
-                    key={group.id}
-                    group={group}
-                    onGroupNameChange={handleIngredientGroupNameChange}
-                    onRemoveGroup={handleRemoveIngredientGroup}
-                    onAddItem={handleAddIngredientItem}
-                    addItemLabel="Add ingredient"
-                    groupTitlePlaceholder="Group Name"
-                    removeGroupAriaLabel="Remove ingredient group"
-                  >
-                    {group.items.map((item, itemIndex) => (
-                      <div
-                        key={`item-${group.id}-${itemIndex}`}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-1 items-center text-sm"
-                      >
-                        <div className="sm:col-span-1">
-                          <InlineEditable
-                            value={item.quantity}
-                            onSave={(v) =>
-                              handleIngredientItemChange(group.id, itemIndex, 'quantity', v)
-                            }
-                            placeholder="Qty"
-                            inputType="number"
-                            inputClassName="w-full text-sm h-7"
-                            displayClassName="text-sm"
-                          />
-                        </div>
-                        <div className="sm:col-span-2">
-                          <InlineEditable
-                            value={item.unit}
-                            onSave={(v) =>
-                              handleIngredientItemChange(group.id, itemIndex, 'unit', v)
-                            }
-                            placeholder="Unit"
-                            inputClassName="w-full text-sm h-7"
-                            displayClassName="text-sm"
-                          />
-                        </div>
-                        <div className="sm:col-span-5">
-                          <InlineEditable
-                            value={item.name}
-                            onSave={(v) =>
-                              handleIngredientItemChange(group.id, itemIndex, 'name', v)
-                            }
-                            placeholder="Ingredient Name"
-                            inputClassName="w-full text-sm h-7"
-                            displayClassName="text-sm"
-                          />
-                        </div>
-                        <div className="sm:col-span-3">
-                          <InlineEditable
-                            value={item.description}
-                            onSave={(v) =>
-                              handleIngredientItemChange(group.id, itemIndex, 'description', v)
-                            }
-                            placeholder="Description"
-                            inputClassName="w-full text-sm h-7"
-                            displayClassName="text-sm"
-                          />
-                        </div>
-                        <div className="sm:col-span-1 flex justify-end">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleRemoveIngredientItem(group.id, itemIndex)}
-                            aria-label="Remove ingredient item"
-                            className="h-6 w-6"
-                          >
-                            <XCircle className="h-3 w-3 text-destructive" />
-                          </Button>
-                        </div>
+              {recipeData.ingredients.map((group) => (
+                <RecipeSectionGroup
+                  key={group.id}
+                  group={group}
+                  onGroupNameChange={handleIngredientGroupNameChange}
+                  onRemoveGroup={handleRemoveIngredientGroup}
+                  onAddItem={handleAddIngredientItem}
+                  addItemLabel="Add ingredient"
+                  groupTitlePlaceholder="Group Name"
+                  removeGroupAriaLabel="Remove ingredient group"
+                >
+                  {group.items.map((item, itemIndex) => (
+                    <div
+                      key={`item-${group.id}-${itemIndex}`}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-1 items-center text-sm"
+                    >
+                      <div className="sm:col-span-1">
+                        <InlineEditable
+                          value={item.quantity}
+                          onSave={(v) =>
+                            handleIngredientItemChange(group.id, itemIndex, 'quantity', v)
+                          }
+                          placeholder="Qty"
+                          inputType="number"
+                          inputClassName="w-full text-sm h-7"
+                          displayClassName="text-sm"
+                        />
                       </div>
-                    ))}
-                  </RecipeSectionGroup>
-                )
-              )}
+                      <div className="sm:col-span-2">
+                        <InlineEditable
+                          value={item.unit}
+                          onSave={(v) =>
+                            handleIngredientItemChange(group.id, itemIndex, 'unit', v)
+                          }
+                          placeholder="Unit"
+                          inputClassName="w-full text-sm h-7"
+                          displayClassName="text-sm"
+                        />
+                      </div>
+                      <div className="sm:col-span-5">
+                        <InlineEditable
+                          value={item.name}
+                          onSave={(v) =>
+                            handleIngredientItemChange(group.id, itemIndex, 'name', v)
+                          }
+                          placeholder="Ingredient Name"
+                          inputClassName="w-full text-sm h-7"
+                          displayClassName="text-sm"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <InlineEditable
+                          value={item.description}
+                          onSave={(v) =>
+                            handleIngredientItemChange(group.id, itemIndex, 'description', v)
+                          }
+                          placeholder="Description"
+                          inputClassName="w-full text-sm h-7"
+                          displayClassName="text-sm"
+                        />
+                      </div>
+                      <div className="sm:col-span-1 flex justify-end">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoveIngredientItem(group.id, itemIndex)}
+                          aria-label="Remove ingredient item"
+                          className="h-6 w-6"
+                        >
+                          <XCircle className="h-3 w-3 text-destructive" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </RecipeSectionGroup>
+              ))}
               <div className="flex items-center gap-2 mt-3 pt-3 border-t">
                 <Input
                   placeholder="New Ingredient Group Name"
@@ -825,48 +572,46 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
 
             <div>
               <h3 className="text-xl font-semibold mb-2">Preparation</h3>
-              {(Array.isArray(recipeData.instructions) ? recipeData.instructions : []).map(
-                (group) => (
-                  <RecipeSectionGroup
-                    key={group.id}
-                    group={group}
-                    onGroupNameChange={handleInstructionGroupNameChange}
-                    onRemoveGroup={handleRemoveInstructionGroup}
-                    onAddItem={handleAddInstructionStep}
-                    addItemLabel="Add step"
-                    groupTitlePlaceholder="Preparation Group Name"
-                    removeGroupAriaLabel="Remove preparation group"
-                  >
-                    {group.steps.map((step, stepIndex) => (
-                      <div
-                        key={`step-${group.id}-${stepIndex}`}
-                        className="flex items-center gap-2 mb-1"
-                      >
-                        <div className="flex-grow">
-                          <InlineEditable
-                            value={step}
-                            onSave={(v) => handleInstructionStepChange(group.id, stepIndex, v)}
-                            placeholder={`Step ${stepIndex + 1}`}
-                            inputType="textarea"
-                            inputClassName="w-full text-sm"
-                            displayClassName="text-sm w-full"
-                          />
-                        </div>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleRemoveInstructionStep(group.id, stepIndex)}
-                          aria-label="Remove step"
-                          className="h-6 w-6 self-start"
-                        >
-                          <XCircle className="h-3 w-3 text-destructive" />
-                        </Button>
+              {recipeData.instructions.map((group) => (
+                <RecipeSectionGroup
+                  key={group.id}
+                  group={group}
+                  onGroupNameChange={handleInstructionGroupNameChange}
+                  onRemoveGroup={handleRemoveInstructionGroup}
+                  onAddItem={handleAddInstructionStep}
+                  addItemLabel="Add step"
+                  groupTitlePlaceholder="Preparation Group Name"
+                  removeGroupAriaLabel="Remove preparation group"
+                >
+                  {group.steps.map((step, stepIndex) => (
+                    <div
+                      key={`step-${group.id}-${stepIndex}`}
+                      className="flex items-center gap-2 mb-1"
+                    >
+                      <div className="flex-grow">
+                        <InlineEditable
+                          value={step}
+                          onSave={(v) => handleInstructionStepChange(group.id, stepIndex, v)}
+                          placeholder={`Step ${stepIndex + 1}`}
+                          inputType="textarea"
+                          inputClassName="w-full text-sm"
+                          displayClassName="text-sm w-full"
+                        />
                       </div>
-                    ))}
-                  </RecipeSectionGroup>
-                )
-              )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleRemoveInstructionStep(group.id, stepIndex)}
+                        aria-label="Remove step"
+                        className="h-6 w-6 self-start"
+                      >
+                        <XCircle className="h-3 w-3 text-destructive" />
+                      </Button>
+                    </div>
+                  ))}
+                </RecipeSectionGroup>
+              ))}
               <div className="flex items-center gap-2 mt-3 pt-3 border-t">
                 <Input
                   placeholder="New Preparation Group Name"

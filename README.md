@@ -2,7 +2,7 @@
 
 A personal cookbook app: sign in, keep recipes in your own cookbooks, and share read-only links with friends.
 
-**Stack:** Vite + React + TypeScript + React Router + Firebase Auth + Cloud Firestore.
+**Stack:** Vite + React + TypeScript + React Router + Firebase Auth + Cloud Firestore + Firebase Hosting.
 
 ## Setup
 
@@ -18,15 +18,16 @@ npm run dev
 4. Deploy security rules (required before inviting anyone):
 
 ```bash
-firebase deploy --only firestore:rules,firestore:indexes
+npm run deploy:rules
 ```
 
-5. Build for production / Firebase Hosting:
+5. Production Hosting is deployed automatically on pushes to `main` (GitHub Actions). Manual deploy:
 
 ```bash
-npm run build
-firebase deploy --only hosting
+npm run deploy:hosting
 ```
+
+Live site: https://just-the-recipes.web.app
 
 ## Sharing
 
@@ -42,22 +43,24 @@ If you still have flat `recipes` and `recipesToMakeGlobal` collections:
 2. Run:
 
 ```bash
-OWNER_UID=yourAuthUid node scripts/migrate-to-cookbooks.mjs
+OWNER_UID=yourAuthUid npm run migrate:cookbooks
 ```
 
 3. Confirm data under `cookbooks/{id}/recipes` and `users/{uid}/toMake`, then delete the legacy collections.
 
-Optional: `npm i -D firebase-admin` if the script is not already available in your environment.
-
 ## Scripts
 
-| Command        | Purpose              |
-|----------------|----------------------|
-| `npm run dev`  | Local Vite server    |
-| `npm run build`| Typecheck + production build |
-| `npm run test` | Vitest unit tests    |
-| `npm run lint` | ESLint               |
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Local Vite server |
+| `npm run build` | Typecheck + production build |
+| `npm run preview` | Preview production build locally |
+| `npm run test` | Vitest unit tests |
+| `npm run lint` | ESLint |
+| `npm run deploy:rules` | Deploy Firestore rules + indexes |
+| `npm run deploy:hosting` | Build and deploy Firebase Hosting |
+| `npm run migrate:cookbooks` | One-time legacy data migration |
 
-## Env var rename
+## Env vars
 
 This app uses `VITE_FIREBASE_*`. Older Next.js setups used `NEXT_PUBLIC_FIREBASE_*` — rename the keys in `.env.local`.

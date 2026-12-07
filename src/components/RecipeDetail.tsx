@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Card,
@@ -20,6 +20,7 @@ import {
   isAllowedHttpUrl,
   recipeDisplayTitle,
 } from '@/lib/utils';
+import { useWakeLock } from '@/hooks/useWakeLock';
 import type { Recipe, IngredientItem } from '@/types';
 
 interface RecipeDetailProps {
@@ -28,85 +29,19 @@ interface RecipeDetailProps {
   readOnly?: boolean;
 }
 
-type WakeLockSentinelLike = {
-  release: () => Promise<void>;
-  addEventListener: (type: string, listener: () => void) => void;
-};
-
-const RecipeDetail = ({ selectedRecipe, onClose, readOnly: _readOnly }: RecipeDetailProps) => {
+const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetailProps) => {
   const navigate = useNavigate();
 
   const originalServings = parseServings(selectedRecipe?.servings);
   const [adjustedServings, setAdjustedServings] = useState(originalServings);
   const [cookModeUserIntent, setCookModeUserIntent] = useState(false);
-  const [isWakeLockApiSupported, setIsWakeLockApiSupported] = useState(false);
-
-  const cookModeIntentRef = useRef(false);
-  const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
-
-  useEffect(() => {
-    cookModeIntentRef.current = cookModeUserIntent;
-  }, [cookModeUserIntent]);
+  const { supported: isWakeLockApiSupported } = useWakeLock(cookModeUserIntent && !readOnly);
 
   useEffect(() => {
     if (selectedRecipe?.id) {
       setAdjustedServings(parseServings(selectedRecipe.servings));
     }
   }, [selectedRecipe?.id, selectedRecipe?.servings]);
-
-  useEffect(() => {
-    setIsWakeLockApiSupported(typeof navigator !== 'undefined' && 'wakeLock' in navigator);
-  }, []);
-
-  useEffect(() => {
-    const acquireLock = async () => {
-      if (
-        !isWakeLockApiSupported ||
-        !cookModeIntentRef.current ||
-        document.visibilityState !== 'visible' ||
-        wakeLockRef.current
-      ) {
-        return;
-      }
-      try {
-        const wakeLockApi = (navigator as Navigator & {
-          wakeLock: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
-        }).wakeLock;
-        const newLock = await wakeLockApi.request('screen');
-        if (!cookModeIntentRef.current) {
-          await newLock.release().catch(() => {});
-          return;
-        }
-        newLock.addEventListener('release', () => {
-          wakeLockRef.current = null;
-        });
-        wakeLockRef.current = newLock;
-      } catch {
-        setCookModeUserIntent(false);
-        wakeLockRef.current = null;
-      }
-    };
-
-    if (cookModeUserIntent && document.visibilityState === 'visible' && !wakeLockRef.current) {
-      void acquireLock();
-    }
-
-    const handleVisibilityChange = () => {
-      if (cookModeIntentRef.current && document.visibilityState === 'visible' && !wakeLockRef.current) {
-        void acquireLock();
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      if (wakeLockRef.current) {
-        wakeLockRef.current.release().catch(() => {});
-        wakeLockRef.current = null;
-      }
-    };
-  }, [cookModeUserIntent, isWakeLockApiSupported]);
 
   const handleDecrementServings = () => {
     setAdjustedServings((prev) => Math.max(1, prev - 1));
@@ -122,11 +57,6 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly: _readOnly }: RecipeDe
 
   const handleCookModeToggle = (checked: boolean) => {
     setCookModeUserIntent(checked);
-    cookModeIntentRef.current = checked;
-    if (!checked && wakeLockRef.current) {
-      wakeLockRef.current.release().catch(() => {});
-      wakeLockRef.current = null;
-    }
   };
 
   const handleCloseButtonClick = () => {
@@ -257,15 +187,17 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly: _readOnly }: RecipeDe
 
   return (
     <Card className="w-full relative">
-      <Button
-        variant="ghost"
-        size="icon"
-        className="absolute top-4 right-4 h-8 w-8 z-10"
-        onClick={handleCloseButtonClick}
-        aria-label="Close recipe details or go back"
-      >
-        <X className="h-5 w-5" />
-      </Button>
+      {!readOnly && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="absolute top-4 right-4 h-8 w-8 z-10"
+          onClick={handleCloseButtonClick}
+          aria-label="Close recipe details or go back"
+        >
+          <X className="h-5 w-5" />
+        </Button>
+      )}
       <CardHeader>
         <CardTitle className="text-3xl font-bold">{displayTitle}</CardTitle>
         {description && (
@@ -278,7 +210,7 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly: _readOnly }: RecipeDe
               <CardDescription className="text-lg ml-2">By: {author}</CardDescription>
             )}
           </div>
-          {isWakeLockApiSupported && (
+          {!readOnly && isWakeLockApiSupported && (
             <div className="flex items-center space-x-2 mt-2 md:mt-0">
               <Switch
                 id="cook-mode-toggle"

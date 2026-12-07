@@ -1,10 +1,11 @@
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { db } from './firebase';
+import { userDocPath } from './firestorePaths';
 import type { UserProfile } from '@/types';
 
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
-  const ref = doc(db, 'users', user.uid);
+  const ref = doc(db, ...userDocPath(user.uid));
   const snap = await getDoc(ref);
   if (snap.exists()) {
     const data = snap.data() as Record<string, unknown>;
