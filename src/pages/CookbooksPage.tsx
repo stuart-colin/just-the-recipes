@@ -3,6 +3,10 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '@/auth/AuthProvider';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
 import { createCookbook } from '@/lib/cookbookService';
+import { PageHeader } from '@/components/PageHeader';
+import { LoadingState } from '@/components/states/LoadingState';
+import { EmptyState } from '@/components/states/EmptyState';
+import { InlineError } from '@/components/states/ErrorState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,13 +34,11 @@ export default function CookbooksPage() {
   };
 
   return (
-    <div className="mt-8 space-y-8 max-w-3xl mx-auto">
-      <div>
-        <h2 className="text-2xl font-semibold mb-2">Your cookbooks</h2>
-        <p className="text-muted-foreground text-sm">
-          Open a cookbook to browse recipes, or share an unlisted link with friends.
-        </p>
-      </div>
+    <div className="mt-6 space-y-6 max-w-3xl mx-auto">
+      <PageHeader
+        title="Your cookbooks"
+        subtitle="Open a cookbook to browse recipes, or share an unlisted link with friends."
+      />
 
       <form onSubmit={handleCreate} className="flex gap-2">
         <Input
@@ -46,28 +48,26 @@ export default function CookbooksPage() {
           disabled={busy}
         />
         <Button type="submit" disabled={busy}>
-          Create
+          {busy ? 'Creating…' : 'Create'}
         </Button>
       </form>
       {formError && <p className="text-sm text-destructive">{formError}</p>}
 
-      {loading && <p className="text-center text-muted-foreground">Loading cookbooks…</p>}
-      {error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded text-center">
-          {error}
-        </div>
-      )}
+      {loading && <LoadingState label="Loading cookbooks…" />}
+      {error && <InlineError message={error} />}
 
-      {!loading && !error && cookbooks.length === 0 && (
-        <p className="text-center text-muted-foreground">No cookbooks yet.</p>
-      )}
+      {!loading && !error && cookbooks.length === 0 && <EmptyState title="No cookbooks yet." />}
 
       <div className="grid gap-4">
         {cookbooks.map((book) => (
-          <Link key={book.id} to={`/book/${book.id}`}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer py-4">
+          <Link
+            key={book.id}
+            to={`/book/${book.id}`}
+            className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Card className="hover:shadow-md transition-shadow py-4">
               <CardHeader className="py-0">
-                <CardTitle>{book.title}</CardTitle>
+                <CardTitle as="h3">{book.title}</CardTitle>
                 <CardDescription>
                   {book.visibility === 'unlisted' ? 'Shared via link' : 'Private'}
                 </CardDescription>

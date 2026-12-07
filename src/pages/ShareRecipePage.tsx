@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { getCookbookByShareId } from '@/lib/cookbookService';
 import { getRecipeBySlug } from '@/lib/recipeService';
 import type { Recipe } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
-import { Button } from '@/components/ui/button';
+import { PageHeader } from '@/components/PageHeader';
+import { LoadingState } from '@/components/states/LoadingState';
+import { ErrorState } from '@/components/states/ErrorState';
 
 export default function ShareRecipePage() {
   const { shareId = '', slug = '' } = useParams();
@@ -36,26 +38,23 @@ export default function ShareRecipePage() {
   }, [shareId, slug]);
 
   if (loading) {
-    return <p className="text-center py-10 text-muted-foreground">Loading recipe…</p>;
+    return <LoadingState label="Loading recipe…" />;
   }
 
   if (error || !recipe) {
     return (
-      <div className="text-center py-10 space-y-4">
-        <h1 className="text-2xl font-bold">Unavailable</h1>
-        <p>{error}</p>
-        <Button asChild variant="outline">
-          <Link to={`/s/${shareId}`}>Back to cookbook</Link>
-        </Button>
-      </div>
+      <ErrorState
+        title="Unavailable"
+        message={error || 'Recipe not found.'}
+        backTo={`/s/${shareId}`}
+        backLabel="Shared cookbook"
+      />
     );
   }
 
   return (
-    <div className="mt-6 space-y-4">
-      <Button variant="outline" asChild>
-        <Link to={`/s/${shareId}`}>← Shared cookbook</Link>
-      </Button>
+    <div className="mt-6 space-y-6">
+      <PageHeader backTo={`/s/${shareId}`} backLabel="Shared cookbook" />
       <RecipeDetail selectedRecipe={recipe} readOnly />
     </div>
   );

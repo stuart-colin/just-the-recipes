@@ -60,10 +60,11 @@ const AddRecipeDialogContent = ({ cookbookId, onClose }: AddRecipeDialogContentP
 
       {submissionStatus.message && (
         <p
-          className={`text-sm p-2 rounded ${
+          role="alert"
+          className={`text-sm p-2 rounded border ${
             submissionStatus.type === 'success'
-              ? 'bg-green-100 text-green-700'
-              : 'bg-red-100 text-red-700'
+              ? 'border-success/40 bg-success/15 text-success-foreground'
+              : 'border-destructive/30 bg-destructive/10 text-destructive'
           }`}
         >
           {submissionStatus.message}

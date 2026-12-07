@@ -31,8 +31,8 @@ const RecipeSectionGroup = ({
           value={group.title}
           onSave={(newName) => onGroupNameChange(group.id, group.title, newName)}
           placeholder={groupTitlePlaceholder}
-          inputClassName="font-semibold text-md"
-          displayClassName="font-semibold text-md mb-2 block"
+          inputClassName="font-semibold text-base"
+          displayClassName="font-semibold text-base mb-2 block"
         />
         {children}
         <Button
@@ -43,7 +43,7 @@ const RecipeSectionGroup = ({
           className="mt-2"
           aria-label={addItemLabel}
         >
-          <PlusCircle className="h-3 w-3" />
+          <PlusCircle />
         </Button>
       </div>
       <Button
@@ -52,9 +52,9 @@ const RecipeSectionGroup = ({
         size="icon"
         onClick={() => onRemoveGroup(group.id)}
         aria-label={removeGroupAriaLabel}
-        className="flex-shrink-0"
+        className="flex-shrink-0 text-destructive"
       >
-        <XCircle className="h-4 w-4 text-destructive" />
+        <XCircle />
       </Button>
     </div>
   );

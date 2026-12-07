@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Bookmark } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { formatRelativeCooked, recipeDisplayTitle } from '@/lib/utils';
 import type { RecipeSummary } from '@/types';
 
@@ -88,12 +89,9 @@ const RecipeList = ({ recipes, recipeHref, showCookMeta = true }: RecipeListProp
               {recipe.categories && recipe.categories.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                   {recipe.categories.map((category) => (
-                    <span
-                      key={category}
-                      className="px-1.5 py-0.5 text-xs leading-none bg-secondary text-secondary-foreground rounded-sm"
-                    >
+                    <Badge key={category} variant="secondary">
                       {category}
-                    </span>
+                    </Badge>
                   ))}
                 </div>
               )}

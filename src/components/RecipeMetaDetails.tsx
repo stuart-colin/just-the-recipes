@@ -16,6 +16,15 @@ interface RecipeMetaDetailsProps {
   onResetServings: () => void;
 }
 
+function MetaRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="text-sm">
+      <span className="font-semibold text-muted-foreground">{label}: </span>
+      <span>{children}</span>
+    </div>
+  );
+}
+
 const RecipeMetaDetails = ({
   prep_time,
   cook_time,
@@ -50,75 +59,44 @@ const RecipeMetaDetails = ({
           <Button
             type="button"
             variant="outline"
-            size="icon"
-            className="h-6 w-6"
+            size="icon-sm"
             onClick={onDecrementServings}
             disabled={adjustedServings <= 1}
             aria-label="Decrease servings"
           >
-            <Minus className="h-4 w-4" />
+            <Minus />
           </Button>
           <span className="min-w-[2ch] text-center font-medium">{adjustedServings}</span>
           <Button
             type="button"
             variant="outline"
-            size="icon"
-            className="h-6 w-6"
+            size="icon-sm"
             onClick={onIncrementServings}
             aria-label="Increase servings"
           >
-            <Plus className="h-4 w-4" />
+            <Plus />
           </Button>
           {adjustedServings !== originalServings && (
             <Button
               type="button"
               variant="ghost"
-              size="icon"
-              className="h-6 w-6"
+              size="icon-sm"
               onClick={onResetServings}
               aria-label="Reset servings"
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw />
             </Button>
           )}
         </div>
       )}
-      {serving_size && (
-        <div className="text-sm">
-          <span className="font-semibold text-muted-foreground">Serving Size: </span>
-          <span>{serving_size}</span>
-        </div>
-      )}
+      {serving_size && <MetaRow label="Serving Size">{serving_size}</MetaRow>}
       {calories_per_serving != null && calories_per_serving !== '' && (
-        <div className="text-sm">
-          <span className="font-semibold text-muted-foreground">Calories/Serving: </span>
-          <span>{calories_per_serving}</span>
-        </div>
+        <MetaRow label="Calories/Serving">{calories_per_serving}</MetaRow>
       )}
-      {prep_time && (
-        <div className="text-sm">
-          <span className="font-semibold text-muted-foreground">Prep Time: </span>
-          <span>{prep_time}</span>
-        </div>
-      )}
-      {cook_time && (
-        <div className="text-sm">
-          <span className="font-semibold text-muted-foreground">Cook Time: </span>
-          <span>{cook_time}</span>
-        </div>
-      )}
-      {inactive_time && (
-        <div className="text-sm">
-          <span className="font-semibold text-muted-foreground">Inactive Time: </span>
-          <span>{inactive_time}</span>
-        </div>
-      )}
-      {total_time && (
-        <div className="text-sm">
-          <span className="font-semibold text-muted-foreground">Total Time: </span>
-          <span>{total_time}</span>
-        </div>
-      )}
+      {prep_time && <MetaRow label="Prep Time">{prep_time}</MetaRow>}
+      {cook_time && <MetaRow label="Cook Time">{cook_time}</MetaRow>}
+      {inactive_time && <MetaRow label="Inactive Time">{inactive_time}</MetaRow>}
+      {total_time && <MetaRow label="Total Time">{total_time}</MetaRow>}
     </div>
   );
 };

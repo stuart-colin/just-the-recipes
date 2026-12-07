@@ -48,9 +48,9 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'signup' && (
-              <div className="space-y-1">
+              <div className="space-y-2">
                 <Label htmlFor="displayName">Display name</Label>
                 <Input
                   id="displayName"
@@ -60,7 +60,7 @@ export default function LoginPage() {
                 />
               </div>
             )}
-            <div className="space-y-1">
+            <div className="space-y-2">
               <Label htmlFor="email">Email</Label>
               <Input
                 id="email"
@@ -72,7 +72,7 @@ export default function LoginPage() {
                 disabled={busy}
               />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-2">
               <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
@@ -87,7 +87,13 @@ export default function LoginPage() {
             </div>
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Sign up'}
+              {busy
+                ? mode === 'signin'
+                  ? 'Signing in…'
+                  : 'Signing up…'
+                : mode === 'signin'
+                  ? 'Sign in'
+                  : 'Sign up'}
             </Button>
           </form>
 
@@ -118,16 +124,16 @@ export default function LoginPage() {
             {mode === 'signin' ? (
               <>
                 No account?{' '}
-                <button type="button" className="text-primary underline" onClick={() => setMode('signup')}>
+                <Button type="button" variant="link" className="h-auto p-0" onClick={() => setMode('signup')}>
                   Sign up
-                </button>
+                </Button>
               </>
             ) : (
               <>
                 Already have an account?{' '}
-                <button type="button" className="text-primary underline" onClick={() => setMode('signin')}>
+                <Button type="button" variant="link" className="h-auto p-0" onClick={() => setMode('signin')}>
                   Sign in
-                </button>
+                </Button>
               </>
             )}
           </p>

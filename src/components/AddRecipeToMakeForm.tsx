@@ -2,13 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
 import { isAllowedHttpUrl } from '@/lib/utils';
 
 interface AddRecipeToMakeFormProps {
@@ -48,44 +41,34 @@ const AddRecipeToMakeForm = ({ onAddRecipe, isProcessing }: AddRecipeToMakeFormP
   };
 
   return (
-    <Card className="mt-8">
-      <CardHeader>
-        <CardTitle className="text-lg font-semibold">Add a Recipe to Make</CardTitle>
-        <CardDescription className="text-sm text-muted-foreground">
-          Bookmark a recipe from anywhere on the web.
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="recipeName">Recipe Name</Label>
-            <Input
-              id="recipeName"
-              type="text"
-              value={recipeName}
-              onChange={(e) => setRecipeName(e.target.value)}
-              required
-              disabled={isProcessing}
-            />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="sourceUrl">Source URL</Label>
-            <Input
-              id="sourceUrl"
-              type="url"
-              value={sourceUrl}
-              onChange={(e) => setSourceUrl(e.target.value)}
-              required
-              disabled={isProcessing}
-            />
-          </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="w-full" disabled={isProcessing}>
-            {isProcessing ? 'Adding...' : 'Add to List'}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="recipeName">Recipe Name</Label>
+        <Input
+          id="recipeName"
+          type="text"
+          value={recipeName}
+          onChange={(e) => setRecipeName(e.target.value)}
+          required
+          disabled={isProcessing}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="sourceUrl">Source URL</Label>
+        <Input
+          id="sourceUrl"
+          type="url"
+          value={sourceUrl}
+          onChange={(e) => setSourceUrl(e.target.value)}
+          required
+          disabled={isProcessing}
+        />
+      </div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <Button type="submit" className="w-full" disabled={isProcessing}>
+        {isProcessing ? 'Adding…' : 'Add to List'}
+      </Button>
+    </form>
   );
 };
 

@@ -292,17 +292,17 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
 
   return (
     <form onSubmit={handleFullSubmit} className="space-y-6 text-sm">
-      <div className="border rounded-lg p-4">
+      <div className="rounded-xl border bg-card p-4 shadow-sm">
         <div className="mb-4 pb-4 border-b">
-          <h2 className="text-3xl font-bold mb-1">
+          <div className="text-3xl font-semibold mb-1">
             <InlineEditable
               value={recipeData.title}
               onSave={(value) => handleFieldSave('title', value)}
               placeholder="Recipe Title"
-              inputClassName="text-3xl font-bold"
-              displayClassName="text-3xl font-bold"
+              inputClassName="text-3xl font-semibold"
+              displayClassName="text-3xl font-semibold"
             />
-          </h2>
+          </div>
           <div className="text-lg text-muted-foreground">
             By:{' '}
             <InlineEditable
@@ -450,7 +450,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                   variant="ghost"
                   aria-label="Add gallery image"
                 >
-                  <PlusCircle className="h-4 w-4" />
+                  <PlusCircle />
                 </Button>
               </div>
             </div>
@@ -551,7 +551,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                   variant="ghost"
                   aria-label="Add ingredient group"
                 >
-                  <PlusCircle className="h-4 w-4" />
+                  <PlusCircle />
                 </Button>
               </div>
             </div>
@@ -613,7 +613,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                   variant="ghost"
                   aria-label="Add preparation group"
                 >
-                  <PlusCircle className="h-4 w-4" />
+                  <PlusCircle />
                 </Button>
               </div>
             </div>
@@ -629,7 +629,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                     size="icon"
                     onClick={() => removeCategory(index)}
                     aria-label="Remove category"
-                    className="h-4 w-4"
+                   
                   >
                     <XCircle className="h-3 w-3 text-destructive" />
                   </Button>
@@ -650,7 +650,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                   variant="ghost"
                   aria-label="Add category"
                 >
-                  <PlusCircle className="h-4 w-4" />
+                  <PlusCircle />
                 </Button>
               </div>
             </div>
@@ -666,7 +666,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                     size="icon"
                     onClick={() => removeNote(index)}
                     aria-label="Remove note"
-                    className="h-4 w-4"
+                   
                   >
                     <XCircle className="h-3 w-3 text-destructive" />
                   </Button>
@@ -687,7 +687,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                   variant="ghost"
                   aria-label="Add note"
                 >
-                  <PlusCircle className="h-4 w-4" />
+                  <PlusCircle />
                 </Button>
               </div>
             </div>

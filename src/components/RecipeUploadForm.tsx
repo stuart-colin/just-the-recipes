@@ -95,14 +95,13 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
-      <div>
+      <div className="space-y-2">
         <Label htmlFor="recipeFile">Upload Recipe JSON File</Label>
         <Input
           id="recipeFile"
           type="file"
           accept=".json,application/json"
           onChange={handleFileInputChange}
-          className="mt-1"
           disabled={isSubmitting}
         />
         {fileName && (
@@ -130,7 +129,7 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
         disabled={!file || !previewData || !!error || isSubmitting}
         className="mt-4"
       >
-        {isSubmitting ? 'Submitting...' : 'Upload and Submit Recipe'}
+        {isSubmitting ? 'Submitting…' : 'Upload and Submit Recipe'}
       </Button>
     </form>
   );

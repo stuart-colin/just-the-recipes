@@ -11,6 +11,7 @@ import {
 import RecipeMetaDetails from './RecipeMetaDetails';
 import CookJournal from './CookJournal';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { X, Bookmark } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
@@ -211,7 +212,9 @@ const RecipeDetail = ({
         </Button>
       )}
       <CardHeader>
-        <CardTitle className="text-3xl font-semibold">{displayTitle}</CardTitle>
+        <CardTitle as="h2" className="text-3xl font-semibold">
+          {displayTitle}
+        </CardTitle>
         {description && (
           <CardDescription className="text-base mt-1">{description}</CardDescription>
         )}
@@ -250,12 +253,9 @@ const RecipeDetail = ({
         {categories && categories.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-2">
             {categories.map((category) => (
-              <span
-                key={category}
-                className="px-1.5 py-0.5 text-xs leading-none bg-secondary text-secondary-foreground rounded-sm"
-              >
+              <Badge key={category} variant="secondary">
                 {category}
-              </span>
+              </Badge>
             ))}
           </div>
         )}
