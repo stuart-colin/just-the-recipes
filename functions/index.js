@@ -104,11 +104,17 @@ async function loadShareMeta({ shareId, slug }) {
   };
 }
 
-function renderOgHtml(meta) {
+function renderOgHtml(meta, isBot) {
   const title = escapeHtml(meta.title);
   const description = escapeHtml(meta.description);
   const image = escapeHtml(meta.image);
   const url = escapeHtml(meta.url);
+
+  // For real browsers: embed a JS redirect so React Router takes over.
+  // Bots don't execute JS so they read the OG tags instead.
+  const browserRedirect = isBot
+    ? ''
+    : `<script>window.location.replace(${JSON.stringify(meta.url)});</script>`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -127,6 +133,7 @@ function renderOgHtml(meta) {
   <meta name="twitter:title" content="${title}" />
   <meta name="twitter:description" content="${description}" />
   <meta name="twitter:image" content="${image}" />
+  ${browserRedirect}
 </head>
 <body>
   <p>${title}</p>
@@ -146,23 +153,6 @@ exports.shareOg = onRequest(
     const ua = req.get('user-agent') || '';
     const isBot = BOT_UA.test(ua);
 
-    // Real browsers: serve the SPA shell so React Router keeps /s/...
-    if (!isBot) {
-      try {
-        const indexRes = await fetch(`${SITE_ORIGIN}/index.html`, {
-          headers: { 'User-Agent': 'just-the-recipes-shareOg' },
-          redirect: 'follow',
-        });
-        const html = await indexRes.text();
-        res.set('Cache-Control', 'public, max-age=60');
-        res.status(200).type('html').send(html);
-      } catch (err) {
-        console.error('Failed to fetch SPA shell', err);
-        res.redirect(302, '/');
-      }
-      return;
-    }
-
     const parsed = parseSharePath(req.path);
     if (!parsed) {
       res.status(404).type('html').send(renderOgHtml({
@@ -170,14 +160,15 @@ exports.shareOg = onRequest(
         description: 'Missing share link.',
         image: DEFAULT_IMAGE,
         url: SITE_ORIGIN,
-      }));
+      }, isBot));
       return;
     }
 
     try {
       const meta = await loadShareMeta(parsed);
-      res.set('Cache-Control', 'public, max-age=300');
-      res.status(meta.status).type('html').send(renderOgHtml(meta));
+      // Bots get a longer cache; browsers get short cache (they JS-redirect instantly anyway)
+      res.set('Cache-Control', isBot ? 'public, max-age=300' : 'public, max-age=10');
+      res.status(meta.status).type('html').send(renderOgHtml(meta, isBot));
     } catch (err) {
       console.error('shareOg failed', err);
       res.status(500).type('html').send(renderOgHtml({
@@ -185,7 +176,7 @@ exports.shareOg = onRequest(
         description: 'Something went wrong loading this shared link.',
         image: DEFAULT_IMAGE,
         url: SITE_ORIGIN,
-      }));
+      }, isBot));
     }
   }
 );
