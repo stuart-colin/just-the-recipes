@@ -38,6 +38,13 @@ export interface InstructionSection {
   steps: string[];
 }
 
+export interface CookEvent {
+  id: string;
+  cookedAt: Timestamp | Date;
+  note?: string;
+  createdAt?: Timestamp | Date;
+}
+
 export interface Recipe {
   id: string;
   cookbookId?: string;
@@ -61,11 +68,15 @@ export interface Recipe {
   servings?: number | string | null;
   serving_size?: string;
   calories_per_serving?: number | string | null;
-  rating?: { average?: string | number; votes?: string | number };
   notes?: string[];
   /** Lowercased blob of title/author/categories/ingredient names for list search. */
   searchText?: string;
   slug: string;
+  /** Denormalized from cook events. */
+  timesCooked?: number;
+  lastCookedAt?: Timestamp | Date;
+  /** Curated “house classic” pin. */
+  onTopShelf?: boolean;
   createdAt?: Timestamp | Date;
   updatedAt?: Timestamp | Date;
 }
@@ -84,12 +95,25 @@ export type RecipeSummary = Pick<
   | 'prep_time'
   | 'cook_time'
   | 'total_time'
-  | 'rating'
   | 'images'
   | 'searchText'
+  | 'timesCooked'
+  | 'lastCookedAt'
+  | 'onTopShelf'
+  | 'createdAt'
 >;
 
-export type RecipeInput = Omit<Recipe, 'id' | 'slug' | 'createdAt' | 'updatedAt' | 'cookbookId'> & {
+export type RecipeInput = Omit<
+  Recipe,
+  | 'id'
+  | 'slug'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'cookbookId'
+  | 'timesCooked'
+  | 'lastCookedAt'
+  | 'onTopShelf'
+> & {
   slug?: string;
 };
 

@@ -1,32 +1,42 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { ClipboardList, Link2, Plus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { useToMakeListener } from '@/hooks/useToMakeListener';
 import { getCookbookById, updateCookbookVisibility } from '@/lib/cookbookService';
 import { addToMakeItem, removeToMakeItem } from '@/lib/toMakeService';
-import type { RecipeSummary, Cookbook } from '@/types';
+import type { Cookbook } from '@/types';
 import { filterRecipes } from '@/lib/recipeSearch';
+import {
+  RECIPE_FILTER_OPTIONS,
+  RECIPE_SORT_OPTIONS,
+  applyRecipeFilters,
+  sortRecipes,
+  type RecipeFilterKey,
+  type RecipeSortKey,
+} from '@/lib/recipeBrowse';
 import SearchBar from '@/components/SearchBar';
 import RecipeList from '@/components/RecipeList';
 import AddRecipeToMakeForm from '@/components/AddRecipeToMakeForm';
 import RecipesToMakeList from '@/components/RecipesToMakeList';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 
 const AddRecipeDialogContent = lazy(() => import('@/components/AddRecipeDialogContent'));
 
 export default function CookbookPage() {
   const { cookbookId = '' } = useParams();
   const { user } = useAuth();
-  const navigate = useNavigate();
   const { recipes, loading, error } = useCookbookRecipes(cookbookId);
   const { items: recipesToMake, loading: loadingToMake, error: toMakeError } = useToMakeListener(user?.uid);
 
   const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [cookbookError, setCookbookError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortKey, setSortKey] = useState<RecipeSortKey>('title');
+  const [activeFilters, setActiveFilters] = useState<Set<RecipeFilterKey>>(new Set());
   const [showAddRecipeModal, setShowAddRecipeModal] = useState(false);
   const [showToMakeModal, setShowToMakeModal] = useState(false);
   const [isProcessingToMake, setIsProcessingToMake] = useState(false);
@@ -58,14 +68,19 @@ export default function CookbookPage() {
     };
   }, [cookbookId, user]);
 
-  const filteredRecipes = useMemo(() => filterRecipes(recipes, searchTerm), [recipes, searchTerm]);
+  const filteredRecipes = useMemo(() => {
+    const searched = filterRecipes(recipes, searchTerm);
+    const filtered = applyRecipeFilters(searched, activeFilters);
+    return sortRecipes(filtered, sortKey);
+  }, [recipes, searchTerm, activeFilters, sortKey]);
 
-  const onRecipeSelect = (recipe: RecipeSummary) => {
-    if (!recipe.slug) {
-      console.error('Recipe missing slug', recipe);
-      return;
-    }
-    navigate(`/book/${cookbookId}/r/${recipe.slug}`);
+  const toggleFilter = (key: RecipeFilterKey) => {
+    setActiveFilters((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   };
 
   const handleAddToMake = async (recipeData: { title: string; source: string }) => {
@@ -120,8 +135,8 @@ export default function CookbookPage() {
     return (
       <div className="text-center mt-10 space-y-4">
         <p className="text-destructive">{cookbookError}</p>
-        <Button asChild variant="outline">
-          <Link to="/">Back to cookbooks</Link>
+        <Button asChild variant="ghost" size="sm">
+          <Link to="/">← All cookbooks</Link>
         </Button>
       </div>
     );
@@ -149,7 +164,7 @@ export default function CookbookPage() {
           </Button>
           {cookbook.visibility === 'unlisted' && (
             <Button variant="outline" size="sm" onClick={() => void copyShareLink()}>
-              <Link2 className="h-4 w-4 mr-1" />
+              <Link2 />
               Copy link
             </Button>
           )}
@@ -157,51 +172,90 @@ export default function CookbookPage() {
       </div>
       {shareMessage && <p className="text-sm text-muted-foreground">{shareMessage}</p>}
 
-      <div className="flex flex-col md:flex-row items-center justify-center gap-4 w-full max-w-xl mx-auto">
-        <section className="w-full md:flex-grow">
-          <SearchBar searchTerm={searchTerm} onSearchChange={setSearchTerm} />
-        </section>
-        <div className="flex gap-2">
-          <Dialog open={showToMakeModal} onOpenChange={setShowToMakeModal}>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="Open Recipes to Make list">
-                <ClipboardList className="h-5 w-5" />
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px] max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Recipes to Make</DialogTitle>
-              </DialogHeader>
-              <AddRecipeToMakeForm onAddRecipe={handleAddToMake} isProcessing={isProcessingToMake} />
-              {loadingToMake && <p className="text-center py-4">Loading list…</p>}
-              {toMakeError && <p className="text-center text-destructive py-4">{toMakeError}</p>}
-              {!loadingToMake && !toMakeError && recipesToMake.length === 0 && (
-                <p className="text-center text-muted-foreground py-4">Your &quot;Recipes to Make&quot; list is empty.</p>
-              )}
-              {!loadingToMake && !toMakeError && recipesToMake.length > 0 && (
-                <RecipesToMakeList recipesToMake={recipesToMake} onRemoveRecipe={handleRemoveToMake} />
-              )}
-            </DialogContent>
-          </Dialog>
+      <div className="flex flex-col gap-3 w-full max-w-3xl mx-auto">
+        <div className="flex flex-col md:flex-row items-center justify-center gap-4 w-full">
+          <section className="w-full md:flex-grow">
+            <SearchBar searchTerm={searchTerm} onSearchChange={setSearchTerm} />
+          </section>
+          <div className="flex gap-2 items-center">
+            <label className="sr-only" htmlFor="recipe-sort">
+              Sort recipes
+            </label>
+            <select
+              id="recipe-sort"
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as RecipeSortKey)}
+            >
+              {RECIPE_SORT_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  Sort: {opt.label}
+                </option>
+              ))}
+            </select>
+            <Dialog open={showToMakeModal} onOpenChange={setShowToMakeModal}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="Open Recipes to Make list">
+                  <ClipboardList className="h-5 w-5" />
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-[425px] max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Recipes to Make</DialogTitle>
+                </DialogHeader>
+                <AddRecipeToMakeForm onAddRecipe={handleAddToMake} isProcessing={isProcessingToMake} />
+                {loadingToMake && <p className="text-center py-4">Loading list…</p>}
+                {toMakeError && <p className="text-center text-destructive py-4">{toMakeError}</p>}
+                {!loadingToMake && !toMakeError && recipesToMake.length === 0 && (
+                  <p className="text-center text-muted-foreground py-4">Your &quot;Recipes to Make&quot; list is empty.</p>
+                )}
+                {!loadingToMake && !toMakeError && recipesToMake.length > 0 && (
+                  <RecipesToMakeList recipesToMake={recipesToMake} onRemoveRecipe={handleRemoveToMake} />
+                )}
+              </DialogContent>
+            </Dialog>
 
-          <Dialog open={showAddRecipeModal} onOpenChange={setShowAddRecipeModal}>
-            <DialogTrigger asChild>
-              <Button variant="outline" size="icon" aria-label="Add new recipe">
-                <Plus className="h-5 w-5" />
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-lg md:max-w-xl lg:max-w-7xl max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Add New Recipe</DialogTitle>
-              </DialogHeader>
-              <Suspense fallback={<p>Loading form…</p>}>
-                <AddRecipeDialogContent
-                  cookbookId={cookbookId}
-                  onClose={() => setShowAddRecipeModal(false)}
-                />
-              </Suspense>
-            </DialogContent>
-          </Dialog>
+            <Dialog open={showAddRecipeModal} onOpenChange={setShowAddRecipeModal}>
+              <DialogTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="Add new recipe">
+                  <Plus className="h-5 w-5" />
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-lg md:max-w-xl lg:max-w-7xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                  <DialogTitle>Add New Recipe</DialogTitle>
+                </DialogHeader>
+                <Suspense fallback={<p>Loading form…</p>}>
+                  <AddRecipeDialogContent
+                    cookbookId={cookbookId}
+                    onClose={() => setShowAddRecipeModal(false)}
+                  />
+                </Suspense>
+              </DialogContent>
+            </Dialog>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2 justify-center">
+          {RECIPE_FILTER_OPTIONS.map((opt) => {
+            const active = activeFilters.has(opt.value);
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => toggleFilter(opt.value)}
+                className={cn(
+                  'rounded-md border px-2.5 py-1 text-xs transition-colors',
+                  active
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-background text-muted-foreground hover:text-foreground'
+                )}
+                aria-pressed={active}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -212,7 +266,10 @@ export default function CookbookPage() {
       )}
 
       {!loading && error && (
-        <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded text-center" role="alert">
+        <div
+          className="border border-destructive/30 bg-destructive/10 text-destructive px-4 py-3 rounded text-center"
+          role="alert"
+        >
           <strong className="font-bold">Oops! Something went wrong.</strong>
           <p>{error}</p>
         </div>
@@ -220,10 +277,15 @@ export default function CookbookPage() {
 
       {!loading && !error && (
         filteredRecipes.length > 0 ? (
-          <RecipeList onRecipeSelect={onRecipeSelect} recipes={filteredRecipes} />
+          <RecipeList
+            recipes={filteredRecipes}
+            recipeHref={(recipe) => `/book/${cookbookId}/r/${recipe.slug}`}
+          />
         ) : (
           <div className="text-center py-10 text-muted-foreground">
-            {searchTerm ? 'No recipes match your search.' : 'No recipes yet. Why not add one?'}
+            {searchTerm || activeFilters.size > 0
+              ? 'No recipes match your search or filters.'
+              : 'No recipes yet. Why not add one?'}
           </div>
         )
       )}

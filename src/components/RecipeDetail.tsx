@@ -8,10 +8,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import StarRating from './StarRating';
 import RecipeMetaDetails from './RecipeMetaDetails';
+import CookJournal from './CookJournal';
 import { Button } from '@/components/ui/button';
-import { X } from 'lucide-react';
+import { X, Bookmark } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import {
@@ -19,6 +19,7 @@ import {
   parseServings,
   isAllowedHttpUrl,
   recipeDisplayTitle,
+  formatRelativeCooked,
 } from '@/lib/utils';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import type { Recipe, IngredientItem } from '@/types';
@@ -27,9 +28,15 @@ interface RecipeDetailProps {
   selectedRecipe: Recipe | null | undefined;
   onClose?: (() => void) | null;
   readOnly?: boolean;
+  onRecipeMetaChange?: (patch: Partial<Recipe>) => void;
 }
 
-const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetailProps) => {
+const RecipeDetail = ({
+  selectedRecipe,
+  onClose,
+  readOnly = false,
+  onRecipeMetaChange,
+}: RecipeDetailProps) => {
   const navigate = useNavigate();
 
   const originalServings = parseServings(selectedRecipe?.servings);
@@ -59,12 +66,15 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
     setCookModeUserIntent(checked);
   };
 
+  // onClose=null hides the button (e.g. upload preview). undefined → navigate back.
+  const showClose = !readOnly && onClose !== null;
+
   const handleCloseButtonClick = () => {
     if (typeof onClose === 'function') {
       onClose();
-    } else {
-      navigate(-1);
+      return;
     }
+    navigate(-1);
   };
 
   const formatListItemContent = (item: IngredientItem | string | Record<string, unknown>, isIngredientList: boolean) => {
@@ -138,7 +148,7 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
 
       return (
         <div key={`${groupKeyPrefix}-${sectionIndex}`} className="mb-4">
-          {componentName && <h4 className="text-md font-semibold mb-1">{componentName}</h4>}
+          {componentName && <h4 className="text-base font-semibold mb-1">{componentName}</h4>}
           {listType === 'ul' ? (
             <ul className="list-disc list-inside space-y-1">{listItems}</ul>
           ) : (
@@ -155,7 +165,6 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
 
   const {
     author,
-    rating,
     images,
     ingredients,
     instructions,
@@ -170,6 +179,9 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
     notes,
     description,
     categories,
+    timesCooked,
+    lastCookedAt,
+    onTopShelf,
   } = selectedRecipe;
 
   const displayTitle = recipeDisplayTitle(selectedRecipe);
@@ -187,28 +199,39 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
 
   return (
     <Card className="w-full relative">
-      {!readOnly && (
+      {showClose && (
         <Button
           variant="ghost"
           size="icon"
-          className="absolute top-4 right-4 h-8 w-8 z-10"
+          className="absolute top-4 right-4 z-10"
           onClick={handleCloseButtonClick}
           aria-label="Close recipe details or go back"
         >
-          <X className="h-5 w-5" />
+          <X />
         </Button>
       )}
       <CardHeader>
-        <CardTitle className="text-3xl font-bold">{displayTitle}</CardTitle>
+        <CardTitle className="text-3xl font-semibold">{displayTitle}</CardTitle>
         {description && (
           <CardDescription className="text-base mt-1">{description}</CardDescription>
         )}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center">
-            {rating && <StarRating average={rating.average} votes={rating.votes} />}
-            {author && (
-              <CardDescription className="text-lg ml-2">By: {author}</CardDescription>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+            {author && <CardDescription className="text-lg">By: {author}</CardDescription>}
+            {!readOnly && onTopShelf && (
+              <span className="inline-flex items-center gap-1 text-foreground">
+                <Bookmark className="h-3.5 w-3.5 fill-current" />
+                Top Shelf
+              </span>
             )}
+            {!readOnly &&
+              ((timesCooked ?? 0) > 0 ? (
+                <span>
+                  ×{timesCooked} · {formatRelativeCooked(lastCookedAt)}
+                </span>
+              ) : (
+                <span>Never cooked</span>
+              ))}
           </div>
           {!readOnly && isWakeLockApiSupported && (
             <div className="flex items-center space-x-2 mt-2 md:mt-0">
@@ -229,7 +252,7 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
             {categories.map((category) => (
               <span
                 key={category}
-                className="px-1.5 py-0.5 text-[10px] leading-none bg-secondary text-secondary-foreground rounded-sm"
+                className="px-1.5 py-0.5 text-xs leading-none bg-secondary text-secondary-foreground rounded-sm"
               >
                 {category}
               </span>
@@ -237,7 +260,11 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
           </div>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-6">
+        {!readOnly && (
+          <CookJournal recipe={selectedRecipe} onRecipeMetaChange={onRecipeMetaChange} />
+        )}
+
         <RecipeMetaDetails
           prep_time={prep_time}
           cook_time={cook_time}
@@ -284,7 +311,7 @@ const RecipeDetail = ({ selectedRecipe, onClose, readOnly = false }: RecipeDetai
             </div>
             {notes && notes.length > 0 && (
               <div className="mt-4 pt-4 border-t">
-                <h4 className="text-md font-semibold mb-1">Notes</h4>
+                <h4 className="text-base font-semibold mb-1">Notes</h4>
                 <ul className="list-disc list-inside space-y-1 text-sm">
                   {notes.map((note, index) => (
                     <li key={`note-${index}`}>{note}</li>

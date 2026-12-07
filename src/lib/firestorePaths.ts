@@ -4,6 +4,7 @@ export const COLLECTIONS = {
   users: 'users',
   recipes: 'recipes',
   toMake: 'toMake',
+  cooks: 'cooks',
 } as const;
 
 export function cookbookDocPath(cookbookId: string): [string, string] {
@@ -24,6 +25,28 @@ export function recipeBodyDocPath(
   recipeId: string
 ): [string, string, string, string, string, string] {
   return [COLLECTIONS.cookbooks, cookbookId, COLLECTIONS.recipes, recipeId, 'body', 'full'];
+}
+
+export function cooksCollectionPath(
+  cookbookId: string,
+  recipeId: string
+): [string, string, string, string, string] {
+  return [COLLECTIONS.cookbooks, cookbookId, COLLECTIONS.recipes, recipeId, COLLECTIONS.cooks];
+}
+
+export function cookDocPath(
+  cookbookId: string,
+  recipeId: string,
+  cookId: string
+): [string, string, string, string, string, string] {
+  return [
+    COLLECTIONS.cookbooks,
+    cookbookId,
+    COLLECTIONS.recipes,
+    recipeId,
+    COLLECTIONS.cooks,
+    cookId,
+  ];
 }
 
 export function userDocPath(uid: string): [string, string] {

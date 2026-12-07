@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "migrate:cookbooks": "node scripts/migrate-to-cookbooks.mjs",
+    "migrate:strip-ratings": "node scripts/strip-recipe-ratings.mjs",
     "backfill:search-text": "node scripts/backfill-recipe-search-text.mjs",
     "firebase": "firebase",
     "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes",

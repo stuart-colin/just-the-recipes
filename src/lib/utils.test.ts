@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatQuantity, isAllowedHttpUrl, parseServings, slugify } from './utils';
+import {
+  formatQuantity,
+  formatRelativeCooked,
+  isAllowedHttpUrl,
+  parseServings,
+  slugify,
+  toDateInputValue,
+} from './utils';
 
 describe('slugify', () => {
   it('slugifies titles', () => {
@@ -30,5 +37,22 @@ describe('isAllowedHttpUrl', () => {
     expect(isAllowedHttpUrl('https://example.com')).toBe(true);
     expect(isAllowedHttpUrl('javascript:alert(1)')).toBe(false);
     expect(isAllowedHttpUrl('data:text/html,hi')).toBe(false);
+  });
+});
+
+describe('formatRelativeCooked', () => {
+  const now = new Date('2026-06-15T12:00:00');
+
+  it('labels never / today / days / months', () => {
+    expect(formatRelativeCooked(undefined, now)).toBe('Never cooked');
+    expect(formatRelativeCooked(new Date('2026-06-15T08:00:00'), now)).toBe('today');
+    expect(formatRelativeCooked(new Date('2026-06-12T12:00:00'), now)).toBe('3d ago');
+    expect(formatRelativeCooked(new Date('2026-04-15T12:00:00'), now)).toBe('2mo ago');
+  });
+});
+
+describe('toDateInputValue', () => {
+  it('formats local yyyy-mm-dd', () => {
+    expect(toDateInputValue(new Date(2026, 5, 7))).toBe('2026-06-07');
   });
 });

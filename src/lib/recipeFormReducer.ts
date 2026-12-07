@@ -28,7 +28,6 @@ export interface RecipeFormState {
   cook_time: string;
   inactive_time: string;
   total_time: string;
-  rating: { average: string; votes: string };
   categories: string[];
   images: { main: string; gallery: string[] };
   ingredients: IngredientGroupForm[];
@@ -64,7 +63,6 @@ export const createInitialRecipeState = (): RecipeFormState => ({
   cook_time: '',
   inactive_time: '',
   total_time: '',
-  rating: { average: '', votes: '' },
   categories: [],
   images: { main: '', gallery: [] },
   ingredients: [

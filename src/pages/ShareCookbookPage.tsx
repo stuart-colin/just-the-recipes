@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { getCookbookByShareId } from '@/lib/cookbookService';
 import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { filterRecipes } from '@/lib/recipeSearch';
-import type { Cookbook, RecipeSummary } from '@/types';
+import type { Cookbook } from '@/types';
 import SearchBar from '@/components/SearchBar';
 import RecipeList from '@/components/RecipeList';
+import { Button } from '@/components/ui/button';
 
 export default function ShareCookbookPage() {
   const { shareId = '' } = useParams();
-  const navigate = useNavigate();
   const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -37,17 +37,13 @@ export default function ShareCookbookPage() {
 
   const filtered = useMemo(() => filterRecipes(recipes, searchTerm), [recipes, searchTerm]);
 
-  const onSelect = (recipe: RecipeSummary) => {
-    navigate(`/s/${shareId}/r/${recipe.slug}`);
-  };
-
   if (loadError) {
     return (
       <div className="text-center mt-10 space-y-4">
         <p className="text-destructive">{loadError}</p>
-        <Link to="/login" className="text-primary underline">
-          Sign in
-        </Link>
+        <Button asChild variant="link">
+          <Link to="/login">Sign in</Link>
+        </Button>
       </div>
     );
   }
@@ -72,7 +68,11 @@ export default function ShareCookbookPage() {
         <p className="text-center text-muted-foreground">No recipes in this cookbook.</p>
       )}
       {!loading && !error && filtered.length > 0 && (
-        <RecipeList recipes={filtered} onRecipeSelect={onSelect} />
+        <RecipeList
+          recipes={filtered}
+          recipeHref={(recipe) => `/s/${shareId}/r/${recipe.slug}`}
+          showCookMeta={false}
+        />
       )}
     </div>
   );

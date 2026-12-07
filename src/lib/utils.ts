@@ -107,3 +107,54 @@ export function formatQuantity(quantity: number | string | null | undefined): st
 export function recipeDisplayTitle(recipe: { title?: string; name?: string }): string {
   return recipe.title || recipe.name || 'Untitled Recipe';
 }
+
+/** Normalize Firestore Timestamp | Date | millis-like to Date. */
+export function toDate(value: unknown): Date | null {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
+  if (typeof value === 'object' && value !== null && 'toDate' in value) {
+    const maybe = (value as { toDate: () => Date }).toDate();
+    return maybe instanceof Date && !Number.isNaN(maybe.getTime()) ? maybe : null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+/** Relative label for cook cards ("today", "3d ago", "Never cooked"). */
+export function formatRelativeCooked(value: unknown, now = new Date()): string {
+  const date = toDate(value);
+  if (!date) return 'Never cooked';
+
+  const ms = now.getTime() - date.getTime();
+  const dayMs = 24 * 60 * 60 * 1000;
+  const days = Math.floor(ms / dayMs);
+
+  if (days < 0) return date.toLocaleDateString();
+  if (days === 0) return 'today';
+  if (days === 1) return '1d ago';
+  if (days < 30) return `${days}d ago`;
+
+  const months = Math.floor(days / 30);
+  if (months < 12) return months === 1 ? '1mo ago' : `${months}mo ago`;
+
+  const years = Math.floor(days / 365);
+  return years === 1 ? '1y ago' : `${years}y ago`;
+}
+
+export function toDateInputValue(value: unknown = new Date()): string {
+  const date = toDate(value) ?? new Date();
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function parseDateInputValue(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [y, m, d] = value.split('-').map(Number);
+  const date = new Date(y, m - 1, d, 12, 0, 0, 0);
+  return Number.isNaN(date.getTime()) ? null : date;
+}

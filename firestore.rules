@@ -57,6 +57,12 @@ service cloud.firestore {
           allow read: if canReadCookbook(cookbookId);
           allow create, update, delete: if isOwner(cookbookDoc(cookbookId).ownerId);
         }
+
+        // Owner cook journal (times made / notes). Readable with the cookbook.
+        match /cooks/{cookId} {
+          allow read: if canReadCookbook(cookbookId);
+          allow create, update, delete: if isOwner(cookbookDoc(cookbookId).ownerId);
+        }
       }
     }
 

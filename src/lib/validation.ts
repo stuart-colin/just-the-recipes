@@ -31,12 +31,6 @@ export const recipeInputSchema = z.object({
   servings: z.union([z.number(), z.string().max(50), z.null()]).optional(),
   serving_size: z.string().max(100).optional(),
   calories_per_serving: z.union([z.number(), z.string().max(50), z.null()]).optional(),
-  rating: z
-    .object({
-      average: z.union([z.string(), z.number()]).optional(),
-      votes: z.union([z.string(), z.number()]).optional(),
-    })
-    .optional(),
   categories: z.array(z.string().max(100)).max(50).optional(),
   notes: z.array(z.string().max(2000)).max(100).optional(),
   images: z

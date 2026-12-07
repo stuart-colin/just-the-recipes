@@ -30,10 +30,12 @@ const SUMMARY_KEYS = [
   'prep_time',
   'cook_time',
   'total_time',
-  'rating',
   'images',
   'searchText',
   'cookbookId',
+  'timesCooked',
+  'lastCookedAt',
+  'onTopShelf',
 ] as const;
 
 /** Fields stored in recipes/{id}/body/full (loaded only on detail). */
@@ -76,9 +78,12 @@ function mapRecipeSummary(id: string, cookbookId: string, data: Record<string, u
     prep_time: typeof data.prep_time === 'string' ? data.prep_time : undefined,
     cook_time: typeof data.cook_time === 'string' ? data.cook_time : undefined,
     total_time: typeof data.total_time === 'string' ? data.total_time : undefined,
-    rating: data.rating as RecipeSummary['rating'],
     images: data.images as RecipeSummary['images'],
     searchText: typeof data.searchText === 'string' ? data.searchText : undefined,
+    timesCooked: typeof data.timesCooked === 'number' ? data.timesCooked : 0,
+    lastCookedAt: (data.lastCookedAt as RecipeSummary['lastCookedAt']) ?? undefined,
+    onTopShelf: data.onTopShelf === true,
+    createdAt: (data.createdAt as RecipeSummary['createdAt']) ?? undefined,
   };
 }
 
@@ -192,6 +197,8 @@ export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput
     title,
     slug,
     cookbookId,
+    timesCooked: 0,
+    onTopShelf: false,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };

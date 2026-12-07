@@ -60,7 +60,7 @@ export default function RecipePage() {
     const url = `${window.location.origin}/s/${cookbook.shareId}/r/${recipe.slug}`;
     try {
       await navigator.clipboard.writeText(url);
-      setShareMessage('Recipe share link copied.');
+      setShareMessage('Link copied');
     } catch {
       setShareMessage(`Share link: ${url}`);
     }
@@ -73,19 +73,21 @@ export default function RecipePage() {
   if (error || !recipe) {
     return (
       <div className="text-center py-10 space-y-4">
-        <h1 className="text-3xl font-bold">Recipe Not Found</h1>
-        <p>{error || "Sorry, we couldn't find that recipe."}</p>
-        <Button asChild variant="outline">
-          <Link to={cookbookId ? `/book/${cookbookId}` : '/'}>Back</Link>
+        <h2 className="text-2xl font-semibold">Recipe not found</h2>
+        <p className="text-muted-foreground">{error || "Sorry, we couldn't find that recipe."}</p>
+        <Button asChild variant="ghost" size="sm">
+          <Link to={cookbookId ? `/book/${cookbookId}` : '/'}>
+            ← {cookbook?.title || 'Cookbook'}
+          </Link>
         </Button>
       </div>
     );
   }
 
   return (
-    <div className="mt-6 space-y-4">
+    <div className="mt-6 space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="outline" asChild>
+        <Button asChild variant="ghost" size="sm" className="-ml-2">
           <Link to={`/book/${cookbookId}`}>← {cookbook?.title || 'Cookbook'}</Link>
         </Button>
         <Button variant="outline" size="sm" onClick={() => void copyRecipeShareLink()}>
@@ -93,7 +95,10 @@ export default function RecipePage() {
         </Button>
       </div>
       {shareMessage && <p className="text-sm text-muted-foreground">{shareMessage}</p>}
-      <RecipeDetail selectedRecipe={recipe} />
+      <RecipeDetail
+        selectedRecipe={recipe}
+        onRecipeMetaChange={(patch) => setRecipe((prev) => (prev ? { ...prev, ...patch } : prev))}
+      />
     </div>
   );
 }
