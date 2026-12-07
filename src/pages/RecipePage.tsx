@@ -1,25 +1,37 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
 import { useCopyLink } from '@/hooks/useCopyLink';
 import { getCookbookById } from '@/lib/cookbookService';
-import { getRecipeBySlug } from '@/lib/recipeService';
+import { deleteRecipeFromCookbook, getRecipeBySlug } from '@/lib/recipeService';
+import { recipeDisplayTitle } from '@/lib/utils';
 import type { Cookbook, Recipe } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
 import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
 import { ErrorState } from '@/components/states/ErrorState';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 export default function RecipePage() {
   const { cookbookId = '', slug = '' } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { copyLink } = useCopyLink();
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -56,6 +68,23 @@ export default function RecipePage() {
     };
   }, [cookbookId, slug, user]);
 
+  const isOwner = Boolean(user && cookbook && cookbook.ownerId === user.uid);
+  const recipeTitle = recipe ? recipeDisplayTitle(recipe) : 'this recipe';
+
+  const confirmDeleteRecipe = async () => {
+    if (!recipe || !isOwner || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteRecipeFromCookbook(cookbookId, recipe.id);
+      toast.success(`Deleted ${recipeTitle}`);
+      navigate(`/book/${cookbookId}`);
+    } catch (err) {
+      console.error('Failed to delete recipe', err);
+      toast.error(err instanceof Error ? err.message : 'Could not delete that recipe.');
+      setIsDeleting(false);
+    }
+  };
+
   const copyRecipeShareLink = async () => {
     if (!cookbook || !recipe) return;
     if (cookbook.visibility !== 'unlisted') {
@@ -88,15 +117,51 @@ export default function RecipePage() {
         backTo={`/book/${cookbookId}`}
         backLabel={cookbook?.title || 'Cookbook'}
         actions={
-          <Button variant="outline" size="sm" onClick={() => void copyRecipeShareLink()}>
-            Copy recipe link
-          </Button>
+          <>
+            <Button variant="outline" size="sm" onClick={() => void copyRecipeShareLink()}>
+              Copy recipe link
+            </Button>
+            {isOwner && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setConfirmDelete(true)}
+                disabled={isDeleting}
+              >
+                Delete recipe
+              </Button>
+            )}
+          </>
         }
       />
       <RecipeDetail
         selectedRecipe={recipe}
         onRecipeMetaChange={(patch) => setRecipe((prev) => (prev ? { ...prev, ...patch } : prev))}
       />
+
+      <Dialog open={confirmDelete} onOpenChange={(open) => !isDeleting && setConfirmDelete(open)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this recipe?</DialogTitle>
+            <DialogDescription>
+              {recipeTitle} will be removed from this cookbook, including its cook notes. This
+              cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDelete(false)} disabled={isDeleting}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => void confirmDeleteRecipe()}
+              disabled={isDeleting}
+            >
+              {isDeleting ? 'Deleting…' : 'Delete recipe'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

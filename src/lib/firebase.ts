@@ -7,6 +7,7 @@ import {
 } from 'firebase/app-check';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getFunctions, type Functions } from 'firebase/functions';
 
 const firebaseConfig: FirebaseOptions = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -75,5 +76,6 @@ function initAppCheck(firebaseApp: FirebaseApp): AppCheck | null {
 const appCheck = initAppCheck(app);
 const auth: Auth = getAuth(app);
 const db: Firestore = getFirestore(app);
+const functions: Functions = getFunctions(app, 'us-central1');
 
-export { app, appCheck, auth, db };
+export { app, appCheck, auth, db, functions };

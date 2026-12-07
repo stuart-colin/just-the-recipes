@@ -10,12 +10,18 @@ import {
   onSnapshot,
   serverTimestamp,
   limit,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { slugify, sanitizeHttpUrl } from './utils';
 import { validateRecipeInput } from './validation';
-import { recipesCollectionPath, recipeDocPath, recipeBodyDocPath } from './firestorePaths';
+import {
+  cooksCollectionPath,
+  recipesCollectionPath,
+  recipeDocPath,
+  recipeBodyDocPath,
+} from './firestorePaths';
 import { buildRecipeSearchText } from './recipeSearchText';
 import type { Recipe, RecipeInput, RecipeSummary } from '@/types';
 
@@ -208,4 +214,21 @@ export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput
   await setDoc(doc(db, ...recipeBodyDocPath(cookbookId, slug)), body);
 
   return mapRecipe(slug, cookbookId, summary, body);
+}
+
+/** Owner-only in rules. Removes cook notes and the recipe body, then the recipe. */
+export async function deleteRecipeFromCookbook(cookbookId: string, recipeId: string): Promise<void> {
+  const cooks = await getDocs(collection(db, ...cooksCollectionPath(cookbookId, recipeId)));
+  const chunkSize = 450;
+  const cookRefs = cooks.docs.map((snap) => snap.ref);
+  for (let index = 0; index < cookRefs.length; index += chunkSize) {
+    const batch = writeBatch(db);
+    cookRefs.slice(index, index + chunkSize).forEach((ref) => batch.delete(ref));
+    await batch.commit();
+  }
+
+  const batch = writeBatch(db);
+  batch.delete(doc(db, ...recipeBodyDocPath(cookbookId, recipeId)));
+  batch.delete(doc(db, ...recipeDocPath(cookbookId, recipeId)));
+  await batch.commit();
 }

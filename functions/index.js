@@ -1,10 +1,12 @@
 /**
- * Share-link OG helper for crawlers.
- * Hosting rewrites /s/** here. Browsers get the SPA shell; bots get OG HTML.
+ * Cloud Functions for Just the Recipes.
+ * shareOg: Hosting rewrites /s/** here. Browsers get the SPA shell; bots get OG HTML.
+ * importRecipeUrl: signed-in callable that returns schema.org JSON-LD from a public recipe page.
  */
-const { onRequest } = require('firebase-functions/v2/https');
+const { onRequest, onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
+const { importRecipeFromUrl, ImportError } = require('./importRecipe');
 
 initializeApp();
 const db = getFirestore();
@@ -176,6 +178,45 @@ function renderOgHtml(meta, isBot) {
 </body>
 </html>`;
 }
+
+const IMPORT_ERROR_STATUS = {
+  'invalid-url': 'invalid-argument',
+  'blocked-host': 'invalid-argument',
+  'fetch-failed': 'unavailable',
+  'no-jsonld': 'not-found',
+};
+
+exports.importRecipeUrl = onCall(
+  {
+    region: 'us-central1',
+    invoker: 'public',
+    enforceAppCheck: true,
+    timeoutSeconds: 60,
+    memory: '256MiB',
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError('unauthenticated', 'auth-required');
+    }
+
+    try {
+      const imported = await importRecipeFromUrl(request.data?.url);
+      // Callable responses treat @type as a reserved marker, and schema.org
+      // nodes are full of @type. A string keeps those fields intact.
+      return {
+        jsonLd: JSON.stringify(imported.blocks),
+        finalUrl: imported.finalUrl,
+        pageImages: imported.pageImages,
+      };
+    } catch (err) {
+      if (err instanceof ImportError) {
+        throw new HttpsError(IMPORT_ERROR_STATUS[err.code] || 'internal', err.code);
+      }
+      console.error('importRecipeUrl failed', err);
+      throw new HttpsError('unavailable', 'fetch-failed');
+    }
+  }
+);
 
 exports.shareOg = onRequest(
   {

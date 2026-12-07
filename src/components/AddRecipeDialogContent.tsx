@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import RecipeUploadForm from './RecipeUploadForm';
 import RecipeManualForm from './RecipeManualForm';
+import RecipeUrlImportForm from './RecipeUrlImportForm';
 import { addRecipeToCookbook } from '@/lib/recipeService';
 import type { RecipeInput } from '@/types';
 
@@ -11,7 +12,7 @@ interface AddRecipeDialogContentProps {
 }
 
 const AddRecipeDialogContent = ({ cookbookId, onClose }: AddRecipeDialogContentProps) => {
-  const [activeView, setActiveView] = useState<'upload' | 'manual'>('upload');
+  const [activeView, setActiveView] = useState<'url' | 'upload' | 'manual'>('url');
   const [submissionStatus, setSubmissionStatus] = useState<{
     message: string;
     type: '' | 'success' | 'error';
@@ -41,7 +42,14 @@ const AddRecipeDialogContent = ({ cookbookId, onClose }: AddRecipeDialogContentP
 
   return (
     <div className="space-y-4">
-      <div className="flex space-x-2 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
+        <Button
+          variant={activeView === 'url' ? 'default' : 'outline'}
+          onClick={() => setActiveView('url')}
+          disabled={isSubmitting}
+        >
+          From URL
+        </Button>
         <Button
           variant={activeView === 'upload' ? 'default' : 'outline'}
           onClick={() => setActiveView('upload')}
@@ -71,6 +79,7 @@ const AddRecipeDialogContent = ({ cookbookId, onClose }: AddRecipeDialogContentP
         </p>
       )}
 
+      {activeView === 'url' && <RecipeUrlImportForm onSubmit={handleRecipeSubmit} />}
       {activeView === 'upload' && <RecipeUploadForm onSubmit={handleRecipeSubmit} />}
       {activeView === 'manual' && <RecipeManualForm onSubmit={handleRecipeSubmit} />}
     </div>
