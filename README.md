@@ -57,6 +57,10 @@ npm run backfill:search-text
 - In a cookbook you own, click **Share cookbook** to set visibility to `unlisted` and copy `/s/:shareId`.
 - Recipe links: `/s/:shareId/r/:slug` (cookbook must be unlisted).
 - Visitors with the link can read only; they cannot edit.
+- Chat/link previews use the `shareOg` Cloud Function (`functions/`). Requires **Blaze** (pay-as-you-go; free usage is usually enough for a personal app):
+  1. Upgrade: https://console.firebase.google.com/project/just-the-recipes/usage/details
+  2. `npm run deploy:functions`
+  3. Copy the `/s/**` rewrite from `firebase.hosting.og.json` into `firebase.json` (above the SPA catch-all) and redeploy hosting.
 
 ## Migrating legacy data
 
@@ -82,6 +86,8 @@ OWNER_UID=yourAuthUid npm run migrate:cookbooks
 | `npm run lint` | ESLint |
 | `npm run deploy:rules` | Deploy Firestore rules + indexes |
 | `npm run deploy:hosting` | Build and deploy Firebase Hosting |
+| `npm run deploy:functions` | Deploy the share OG Cloud Function |
+| `npm run deploy` | Build + deploy Hosting and Functions |
 | `npm run migrate:cookbooks` | One-time legacy data migration |
 | `npm run backfill:search-text` | Add `searchText` on existing recipes for lean list search |
 

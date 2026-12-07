@@ -1,0 +1,16 @@
+{
+  "_comment": "After Blaze is enabled and `shareOg` is deployed, merge this /s/** rewrite above the SPA catch-all in firebase.json.",
+  "rewrites": [
+    {
+      "source": "/s/**",
+      "function": {
+        "functionId": "shareOg",
+        "region": "us-central1"
+      }
+    },
+    {
+      "source": "**",
+      "destination": "/index.html"
+    }
+  ]
+}
