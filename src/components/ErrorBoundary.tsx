@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="container mx-auto max-w-5xl px-4 py-16 text-center space-y-4">
+        <div className="container mx-auto px-4 py-16 text-center space-y-4">
           <h2 className="text-2xl font-semibold">Something went wrong</h2>
           <p className="text-muted-foreground">{this.state.message}</p>
           <Button

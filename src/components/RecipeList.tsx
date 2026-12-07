@@ -29,7 +29,7 @@ const RecipeList = ({ recipes, recipeHref, showCookMeta = true }: RecipeListProp
       <Link
         key={recipe.id}
         to={href}
-        className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="block cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Card className="hover:shadow-md transition-shadow gap-0 p-0 h-full">
           <CardHeader className="p-0">
@@ -102,7 +102,7 @@ const RecipeList = ({ recipes, recipeHref, showCookMeta = true }: RecipeListProp
     );
   });
 
-  return <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 p-3">{renderedRecipes}</div>;
+  return <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 px-0 sm:px-1.5">{renderedRecipes}</div>;
 };
 
 export default RecipeList;

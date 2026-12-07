@@ -58,12 +58,12 @@ export default function CookbooksPage() {
 
       {!loading && !error && cookbooks.length === 0 && <EmptyState title="No cookbooks yet." />}
 
-      <div className="grid gap-4">
+      <div className="grid gap-2">
         {cookbooks.map((book) => (
           <Link
             key={book.id}
             to={`/book/${book.id}`}
-            className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="block cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Card className="hover:shadow-md transition-shadow py-4">
               <CardHeader className="py-0">

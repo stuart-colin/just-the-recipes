@@ -99,6 +99,6 @@ export const RECIPE_FILTER_OPTIONS: { value: RecipeFilterKey; label: string }[] 
   { value: 'topShelf', label: 'Top Shelf' },
   { value: 'neverCooked', label: 'Never cooked' },
   { value: 'cooked', label: 'Cooked' },
-  { value: 'stale90', label: 'Not in 90 days' },
-  { value: 'madeThisMonth', label: 'Made this month' },
+  { value: 'stale90', label: 'Stale' },
+  { value: 'madeThisMonth', label: 'Fresh' },
 ];

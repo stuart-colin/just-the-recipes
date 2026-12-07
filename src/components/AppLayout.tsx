@@ -6,7 +6,7 @@ export function AppLayout() {
   const { user, signOut } = useAuth();
 
   return (
-    <div className="container mx-auto max-w-5xl px-4 py-8">
+    <div className="container mx-auto px-2 sm:px-4 py-8">
       <header className="space-y-3">
         <div className="flex items-center justify-end min-h-8">
           {user && (
@@ -21,7 +21,7 @@ export function AppLayout() {
           )}
         </div>
         <div className="text-center">
-          <h1 className="text-5xl mb-2 font-bold font-brand text-brand">
+          <h1 className="text-5xl mb-2 font-bold font-brand text-primary">
             <Link to={user ? '/' : '/login'}>Just the Recipes.</Link>
           </h1>
           <p className="text-muted-foreground font-sans italic">
