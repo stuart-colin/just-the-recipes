@@ -1,12 +1,19 @@
 {
   "name": "just-the-recipes",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build",
-    "start": "next start",
-    "lint": "next lint"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "migrate:cookbooks": "node scripts/migrate-to-cookbooks.mjs",
+    "firebase": "firebase",
+    "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes",
+    "deploy:hosting": "npm run build && firebase deploy --only hosting"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.14",
@@ -17,22 +24,31 @@
     "clsx": "^2.1.1",
     "firebase": "^11.9.1",
     "lucide-react": "^0.508.0",
-    "next": "15.3.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "tailwind-merge": "^3.2.0"
+    "react-router-dom": "^7.6.2",
+    "tailwind-merge": "^3.2.0",
+    "zod": "^3.25.67"
   },
   "devDependencies": {
-    "@eslint/eslintrc": "^3",
+    "@eslint/js": "^9.28.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20.17.44",
     "@types/react": "^19.1.3",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4.5.2",
     "dotenv": "^16.5.0",
     "eslint": "^9",
-    "eslint-config-next": "15.3.2",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.20",
+    "firebase-admin": "^14.5.1",
+    "firebase-tools": "^15.38.1",
+    "globals": "^16.2.0",
     "tailwindcss": "^4",
     "tw-animate-css": "^1.2.9",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.34.0",
+    "vite": "^6.3.5",
+    "vitest": "^3.2.3"
   }
 }

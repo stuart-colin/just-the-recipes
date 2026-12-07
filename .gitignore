@@ -13,12 +13,20 @@
 # testing
 /coverage
 
-# next.js
+# next.js (legacy)
 /.next/
 /out/
 
+# vite
+/dist
+
 # production
 /build
+
+# firebase / secrets
+scripts/serviceAccount.json
+*serviceAccount*.json
+.firebase/
 
 # misc
 .DS_Store

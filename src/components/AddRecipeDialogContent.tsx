@@ -1,0 +1,79 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import RecipeUploadForm from './RecipeUploadForm';
+import RecipeManualForm from './RecipeManualForm';
+import { addRecipeToCookbook } from '@/lib/recipeService';
+import type { RecipeInput } from '@/types';
+
+interface AddRecipeDialogContentProps {
+  cookbookId: string;
+  onClose: () => void;
+}
+
+const AddRecipeDialogContent = ({ cookbookId, onClose }: AddRecipeDialogContentProps) => {
+  const [activeView, setActiveView] = useState<'upload' | 'manual'>('upload');
+  const [submissionStatus, setSubmissionStatus] = useState<{
+    message: string;
+    type: '' | 'success' | 'error';
+  }>({ message: '', type: '' });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleRecipeSubmit = async (recipeData: RecipeInput): Promise<boolean> => {
+    if (isSubmitting) return false;
+    setSubmissionStatus({ message: '', type: '' });
+    setIsSubmitting(true);
+    try {
+      await addRecipeToCookbook(cookbookId, recipeData);
+      setSubmissionStatus({ message: 'Recipe submitted successfully!', type: 'success' });
+      onClose();
+      return true;
+    } catch (error) {
+      console.error('Error submitting recipe:', error);
+      setSubmissionStatus({
+        message: error instanceof Error ? error.message : 'An error occurred.',
+        type: 'error',
+      });
+      return false;
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex space-x-2 mb-4">
+        <Button
+          variant={activeView === 'upload' ? 'default' : 'outline'}
+          onClick={() => setActiveView('upload')}
+          disabled={isSubmitting}
+        >
+          Upload JSON
+        </Button>
+        <Button
+          variant={activeView === 'manual' ? 'default' : 'outline'}
+          onClick={() => setActiveView('manual')}
+          disabled={isSubmitting}
+        >
+          Enter Manually
+        </Button>
+      </div>
+
+      {submissionStatus.message && (
+        <p
+          className={`text-sm p-2 rounded ${
+            submissionStatus.type === 'success'
+              ? 'bg-green-100 text-green-700'
+              : 'bg-red-100 text-red-700'
+          }`}
+        >
+          {submissionStatus.message}
+        </p>
+      )}
+
+      {activeView === 'upload' && <RecipeUploadForm onSubmit={handleRecipeSubmit} />}
+      {activeView === 'manual' && <RecipeManualForm onSubmit={handleRecipeSubmit} />}
+    </div>
+  );
+};
+
+export default AddRecipeDialogContent;

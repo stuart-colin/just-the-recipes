@@ -1,19 +1,52 @@
-import { Timestamp } from 'firebase/firestore';
+import type { Timestamp } from 'firebase/firestore';
+
+export type CookbookVisibility = 'private' | 'unlisted';
+
+export interface UserProfile {
+  id: string;
+  displayName: string | null;
+  email: string | null;
+  createdAt?: Timestamp | Date;
+}
+
+export interface Cookbook {
+  id: string;
+  ownerId: string;
+  title: string;
+  description?: string;
+  coverImage?: string;
+  visibility: CookbookVisibility;
+  shareId: string;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface IngredientItem {
+  name: string;
+  quantity?: number | string | null;
+  unit?: string;
+  description?: string;
+}
+
+export interface IngredientSection {
+  title?: string;
+  items: Array<IngredientItem | string>;
+}
+
+export interface InstructionSection {
+  title?: string;
+  steps: string[];
+}
 
 export interface Recipe {
   id: string;
-  title?: string;
+  cookbookId?: string;
+  title: string;
   author?: string;
-  ingredients?: Array<{
-    title?: string;
-    items: Array<{ name: string; quantity: number | string | null; unit?: string; description?: string } | string>;
-  }>;
+  ingredients?: IngredientSection[];
   categories?: string[];
-  name?: string; // Optional: if 'name' is used as an alternative to 'title'
-  instructions?: Array<{
-    title?: string; // Optional title for the instruction section
-    steps: string[];
-  }>;
+  name?: string;
+  instructions?: InstructionSection[];
   images?: {
     main?: string;
     gallery?: string[];
@@ -23,20 +56,26 @@ export interface Recipe {
   source?: string;
   prep_time?: string;
   cook_time?: string;
+  inactive_time?: string;
   total_time?: string;
-  servings?: number | string | null; // Allow string for "e.g. 4-6"
+  servings?: number | string | null;
   serving_size?: string;
-  calories_per_serving?: number | null;
+  calories_per_serving?: number | string | null;
   rating?: { average?: string | number; votes?: string | number };
   notes?: string[];
-  slug?: string;
-  createdAt?: Timestamp | Date; // Added by Firestore service
+  slug: string;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
 }
 
+export type RecipeInput = Omit<Recipe, 'id' | 'slug' | 'createdAt' | 'updatedAt' | 'cookbookId'> & {
+  slug?: string;
+};
+
 export interface ToMakeRecipeItem {
-  id?: string; // Firestore document ID
-  title?: string;
-  name?: string; // Optional: if 'name' is used as an alternative to 'title'
-  source: string; // Source URL is crucial for these items
-  addedAt?: Timestamp | Date; // Firestore serverTimestamp
+  id: string;
+  title: string;
+  name?: string;
+  source: string;
+  addedAt?: Timestamp | Date;
 }

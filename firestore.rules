@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerId) {
+      return signedIn() && request.auth.uid == ownerId;
+    }
+
+    function cookbookDoc(cookbookId) {
+      return get(/databases/$(database)/documents/cookbooks/$(cookbookId)).data;
+    }
+
+    function canReadCookbook(cookbookId) {
+      let book = cookbookDoc(cookbookId);
+      return isOwner(book.ownerId) || book.visibility == 'unlisted';
+    }
+
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /toMake/{itemId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    match /cookbooks/{cookbookId} {
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasAll(['ownerId', 'title', 'visibility', 'shareId'])
+        && request.resource.data.visibility in ['private', 'unlisted'];
+
+      allow read: if isOwner(resource.data.ownerId)
+        || resource.data.visibility == 'unlisted';
+
+      allow update: if isOwner(resource.data.ownerId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.shareId == resource.data.shareId;
+
+      allow delete: if isOwner(resource.data.ownerId);
+
+      match /recipes/{recipeId} {
+        allow read: if canReadCookbook(cookbookId);
+
+        allow create, update: if isOwner(cookbookDoc(cookbookId).ownerId)
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.slug is string
+          && request.resource.data.slug.size() > 0;
+
+        allow delete: if isOwner(cookbookDoc(cookbookId).ownerId);
+      }
+    }
+
+    // Legacy collections: deny by default after migration
+    match /recipes/{docId} {
+      allow read, write: if false;
+    }
+
+    match /recipesToMakeGlobal/{docId} {
+      allow read, write: if false;
+    }
+  }
+}

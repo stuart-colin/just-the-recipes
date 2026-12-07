@@ -1,4 +1,4 @@
-import { useState, Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 
 export function useDynamicList(initialList: string[] = []) {
   const [list, setList] = useState<string[]>(initialList);
@@ -6,13 +6,22 @@ export function useDynamicList(initialList: string[] = []) {
 
   const addItem = () => {
     if (newItem.trim()) {
-      setList(prevList => [...prevList, newItem.trim()]);
+      setList((prev) => [...prev, newItem.trim()]);
       setNewItem('');
     }
   };
 
+  const flushPending = (): string[] => {
+    const trimmed = newItem.trim();
+    if (!trimmed) return list;
+    const next = [...list, trimmed];
+    setList(next);
+    setNewItem('');
+    return next;
+  };
+
   const removeItem = (indexToRemove: number) => {
-    setList(prevList => prevList.filter((_, index) => index !== indexToRemove));
+    setList((prev) => prev.filter((_, index) => index !== indexToRemove));
   };
 
   const updateList = (newList: string[] = []) => {
@@ -24,6 +33,7 @@ export function useDynamicList(initialList: string[] = []) {
     newItem,
     setNewItem: setNewItem as Dispatch<SetStateAction<string>>,
     addItem,
+    flushPending,
     removeItem,
     updateList,
   };
