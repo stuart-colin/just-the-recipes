@@ -8,26 +8,36 @@ A personal cookbook app: sign in, keep recipes in your own cookbooks, and share 
 
 1. Copy `.env.example` to `.env.local` and fill in your Firebase web app config (`VITE_FIREBASE_*`).
 2. In the Firebase console, enable **Email/Password** and **Google** sign-in.
-3. Install and run:
+3. **App Check** (recommended before sharing):
+   - Firebase Console → **App Check** → register the web app with **reCAPTCHA Enterprise** (or v3).
+   - Put the **site key** in `VITE_FIREBASE_APPCHECK_SITE_KEY` (provider defaults to `enterprise`; set `VITE_FIREBASE_APPCHECK_PROVIDER=v3` if you used v3).
+   - Allowed domains should include `just-the-recipes.web.app` (and your custom domain if any). Do **not** add `localhost` to reCAPTCHA — use a debug token instead.
+   - Locally, open the app once and copy the App Check debug token from the browser console, then register it under App Check → Manage debug tokens (or set `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN`).
+   - Monitor metrics, then turn on **enforcement** for Cloud Firestore (and Auth if offered).
+4. Install and run:
 
 ```bash
 npm install
 npm run dev
 ```
 
-4. Deploy security rules (required before inviting anyone):
+5. Deploy security rules (required before inviting anyone):
 
 ```bash
 npm run deploy:rules
 ```
 
-5. Production Hosting is deployed automatically on pushes to `main` (GitHub Actions). Manual deploy:
+6. Production Hosting is deployed automatically on pushes to `main` (GitHub Actions). Manual deploy:
 
 ```bash
 npm run deploy:hosting
 ```
 
 Live site: https://just-the-recipes.web.app
+
+## Billing alert
+
+In Google Cloud Console for project `just-the-recipes`, create a **Budget & alert** (Billing → Budgets) so unexpected App Check / Firestore usage emails you. A low threshold (e.g. $5–$10) is enough for a personal app.
 
 ## List loading
 
