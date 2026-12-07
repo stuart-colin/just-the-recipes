@@ -22,6 +22,7 @@ interface RecipeManualFormProps {
 const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
   const [recipeData, dispatch] = useReducer(recipeReducer, initialRecipeState);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const {
     list: categories,
@@ -64,9 +65,12 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
   const handleAddIngredientGroup = () => {
     const result = canAddGroupTitle(recipeData.ingredients, newIngredientGroupName);
     if (!result.ok) {
-      if (result.reason === 'duplicate') alert('Ingredient group name already exists.');
+      if (result.reason === 'duplicate') {
+        setFormError('Ingredient group name already exists.');
+      }
       return;
     }
+    setFormError(null);
     dispatch({
       type: 'ADD_INGREDIENT_GROUP',
       payload: {
@@ -89,9 +93,10 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     const trimmedNewName = newName.trim();
     if (!trimmedNewName) return;
     if (findDuplicateGroupTitle(recipeData.ingredients, trimmedNewName, groupIdToChange)) {
-      alert('New ingredient group name already exists.');
+      setFormError('New ingredient group name already exists.');
       return;
     }
+    setFormError(null);
     dispatch({
       type: 'UPDATE_INGREDIENT_GROUP_NAME',
       payload: { groupId: groupIdToChange, newName: trimmedNewName },
@@ -126,9 +131,12 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
   const handleAddInstructionGroup = () => {
     const result = canAddGroupTitle(recipeData.instructions, newInstructionGroupNameState);
     if (!result.ok) {
-      if (result.reason === 'duplicate') alert('Preparation group name already exists.');
+      if (result.reason === 'duplicate') {
+        setFormError('Preparation group name already exists.');
+      }
       return;
     }
+    setFormError(null);
     dispatch({
       type: 'ADD_INSTRUCTION_GROUP',
       payload: {
@@ -151,9 +159,10 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     const trimmedNewName = newName.trim();
     if (!trimmedNewName) return;
     if (findDuplicateGroupTitle(recipeData.instructions, trimmedNewName, groupIdToChange)) {
-      alert('New preparation group name already exists.');
+      setFormError('New preparation group name already exists.');
       return;
     }
+    setFormError(null);
     dispatch({
       type: 'UPDATE_INSTRUCTION_GROUP_NAME',
       payload: { groupId: groupIdToChange, newName: trimmedNewName },
@@ -188,9 +197,10 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     if (isSubmitting) return;
 
     if (!recipeData.title.trim()) {
-      alert('Recipe title is required.');
+      setFormError('Recipe title is required.');
       return;
     }
+    setFormError(null);
 
     // Flush pending list inputs and group names before submit
     const flushedCategories = flushCategories();
@@ -257,10 +267,6 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
       cook_time: recipeData.cook_time || undefined,
       inactive_time: recipeData.inactive_time || undefined,
       total_time: recipeData.total_time || undefined,
-      rating: {
-        average: recipeData.rating.average,
-        votes: recipeData.rating.votes,
-      },
       categories: flushedCategories,
       images: { main: recipeData.images.main, gallery: flushedGallery },
       notes: flushedNotes,
@@ -305,26 +311,6 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
               placeholder="Author Name"
               inputClassName="text-lg"
               displayClassName="text-lg"
-            />
-          </div>
-          <div className="mt-1 text-sm">
-            Rating:{' '}
-            <InlineEditable
-              value={recipeData.rating.average}
-              onSave={(v) => handleNestedFieldSave('rating', 'average', v)}
-              placeholder="Avg"
-              inputType="number"
-              inputClassName="w-16 text-sm"
-              displayClassName="text-sm"
-            />
-            {' / '}
-            <InlineEditable
-              value={recipeData.rating.votes}
-              onSave={(v) => handleNestedFieldSave('rating', 'votes', v)}
-              placeholder="Votes"
-              inputType="number"
-              inputClassName="w-16 text-sm"
-              displayClassName="text-sm"
             />
           </div>
         </div>
@@ -721,8 +707,14 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
         </div>
       </div>
 
+      {formError && (
+        <p className="text-sm text-destructive" role="alert">
+          {formError}
+        </p>
+      )}
+
       <Button type="submit" className="w-full" disabled={isSubmitting}>
-        {isSubmitting ? 'Submitting...' : 'Submit Recipe'}
+        {isSubmitting ? 'Submitting…' : 'Submit Recipe'}
       </Button>
     </form>
   );
