@@ -2,6 +2,18 @@ import { toDate } from './utils';
 import type { RecipeSummary } from '@/types';
 
 export type RecipeSortKey = 'title' | 'lastCooked' | 'timesCooked' | 'recentlyAdded';
+export type SortDirection = 'asc' | 'desc';
+
+/** Title starts A–Z. Cook counts and dates start with the newest or largest. */
+export function defaultSortDirection(sortKey: RecipeSortKey): SortDirection {
+  return sortKey === 'title' ? 'asc' : 'desc';
+}
+
+export function sortDirectionLabel(sortKey: RecipeSortKey, direction: SortDirection): string {
+  if (sortKey === 'title') return direction === 'asc' ? 'A–Z' : 'Z–A';
+  if (sortKey === 'timesCooked') return direction === 'desc' ? 'Most' : 'Fewest';
+  return direction === 'desc' ? 'Newest' : 'Oldest';
+}
 
 export type RecipeFilterKey =
   | 'topShelf'
@@ -54,37 +66,39 @@ export function applyRecipeFilters<T extends RecipeSummary>(
   return recipes.filter((recipe) => active.every((f) => matchesFilter(recipe, f, now)));
 }
 
+function compareRecipes(a: RecipeSummary, b: RecipeSummary, sortKey: RecipeSortKey): number {
+  switch (sortKey) {
+    case 'lastCooked': {
+      const aTime = toDate(a.lastCookedAt)?.getTime() ?? 0;
+      const bTime = toDate(b.lastCookedAt)?.getTime() ?? 0;
+      if (bTime !== aTime) return bTime - aTime;
+      return titleKey(a).localeCompare(titleKey(b));
+    }
+    case 'timesCooked': {
+      const diff = timesCookedOf(b) - timesCookedOf(a);
+      if (diff !== 0) return diff;
+      return titleKey(a).localeCompare(titleKey(b));
+    }
+    case 'recentlyAdded': {
+      const aTime = toDate(a.createdAt)?.getTime() ?? 0;
+      const bTime = toDate(b.createdAt)?.getTime() ?? 0;
+      if (bTime !== aTime) return bTime - aTime;
+      return titleKey(a).localeCompare(titleKey(b));
+    }
+    case 'title':
+    default:
+      return titleKey(a).localeCompare(titleKey(b));
+  }
+}
+
 export function sortRecipes<T extends RecipeSummary>(
   recipes: T[],
-  sortKey: RecipeSortKey
+  sortKey: RecipeSortKey,
+  direction: SortDirection = defaultSortDirection(sortKey)
 ): T[] {
   const sorted = [...recipes];
-
-  sorted.sort((a, b) => {
-    switch (sortKey) {
-      case 'lastCooked': {
-        const aTime = toDate(a.lastCookedAt)?.getTime() ?? 0;
-        const bTime = toDate(b.lastCookedAt)?.getTime() ?? 0;
-        if (bTime !== aTime) return bTime - aTime;
-        return titleKey(a).localeCompare(titleKey(b));
-      }
-      case 'timesCooked': {
-        const diff = timesCookedOf(b) - timesCookedOf(a);
-        if (diff !== 0) return diff;
-        return titleKey(a).localeCompare(titleKey(b));
-      }
-      case 'recentlyAdded': {
-        const aTime = toDate(a.createdAt)?.getTime() ?? 0;
-        const bTime = toDate(b.createdAt)?.getTime() ?? 0;
-        if (bTime !== aTime) return bTime - aTime;
-        return titleKey(a).localeCompare(titleKey(b));
-      }
-      case 'title':
-      default:
-        return titleKey(a).localeCompare(titleKey(b));
-    }
-  });
-
+  const sign = direction === defaultSortDirection(sortKey) ? 1 : -1;
+  sorted.sort((a, b) => sign * compareRecipes(a, b, sortKey));
   return sorted;
 }
 

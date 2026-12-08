@@ -86,4 +86,11 @@ describe('sortRecipes', () => {
   it('sorts by recently added desc', () => {
     expect(sortRecipes(recipes, 'recentlyAdded').map((r) => r.id)).toEqual(['a', 'b']);
   });
+
+  it('reverses each sort', () => {
+    expect(sortRecipes(recipes, 'title', 'desc').map((r) => r.id)).toEqual(['a', 'b']);
+    expect(sortRecipes(recipes, 'timesCooked', 'asc').map((r) => r.id)).toEqual(['a', 'b']);
+    expect(sortRecipes(recipes, 'lastCooked', 'asc').map((r) => r.id)).toEqual(['a', 'b']);
+    expect(sortRecipes(recipes, 'recentlyAdded', 'asc').map((r) => r.id)).toEqual(['b', 'a']);
+  });
 });

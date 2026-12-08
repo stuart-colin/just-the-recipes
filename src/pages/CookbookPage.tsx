@@ -11,13 +11,13 @@ import { addToMakeItem, removeToMakeItem } from '@/lib/toMakeService';
 import type { Cookbook } from '@/types';
 import { filterRecipes } from '@/lib/recipeSearch';
 import {
-  RECIPE_FILTER_OPTIONS,
-  RECIPE_SORT_OPTIONS,
   applyRecipeFilters,
   sortRecipes,
   type RecipeFilterKey,
   type RecipeSortKey,
+  type SortDirection,
 } from '@/lib/recipeBrowse';
+import RecipeBrowseMenu from '@/components/RecipeBrowseMenu';
 import SearchBar from '@/components/SearchBar';
 import RecipeList from '@/components/RecipeList';
 import AddRecipeToMakeForm from '@/components/AddRecipeToMakeForm';
@@ -26,10 +26,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
 import { EmptyState } from '@/components/states/EmptyState';
 import { ErrorState, InlineError } from '@/components/states/ErrorState';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { cn, selectControlClassName } from '@/lib/utils';
 
 const AddRecipeDialogContent = lazy(() => import('@/components/AddRecipeDialogContent'));
 
@@ -44,6 +42,7 @@ export default function CookbookPage() {
   const [cookbookError, setCookbookError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [sortKey, setSortKey] = useState<RecipeSortKey>('title');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [activeFilters, setActiveFilters] = useState<Set<RecipeFilterKey>>(new Set());
   const [showAddRecipeModal, setShowAddRecipeModal] = useState(false);
   const [showToMakeModal, setShowToMakeModal] = useState(false);
@@ -78,8 +77,8 @@ export default function CookbookPage() {
   const filteredRecipes = useMemo(() => {
     const searched = filterRecipes(recipes, searchTerm);
     const filtered = applyRecipeFilters(searched, activeFilters);
-    return sortRecipes(filtered, sortKey);
-  }, [recipes, searchTerm, activeFilters, sortKey]);
+    return sortRecipes(filtered, sortKey, sortDirection);
+  }, [recipes, searchTerm, activeFilters, sortKey, sortDirection]);
 
   const shareUrl = cookbook ? `${window.location.origin}/s/${cookbook.shareId}` : '';
 
@@ -173,21 +172,16 @@ export default function CookbookPage() {
             <SearchBar searchTerm={searchTerm} onSearchChange={setSearchTerm} />
           </section>
           <div className="flex gap-2 items-center">
-            <label className="sr-only" htmlFor="recipe-sort">
-              Sort recipes
-            </label>
-            <select
-              id="recipe-sort"
-              className={cn(selectControlClassName, 'w-auto')}
-              value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as RecipeSortKey)}
-            >
-              {RECIPE_SORT_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  Sort: {opt.label}
-                </option>
-              ))}
-            </select>
+            <RecipeBrowseMenu
+              sortKey={sortKey}
+              sortDirection={sortDirection}
+              activeFilters={activeFilters}
+              onSortChange={(key, direction) => {
+                setSortKey(key);
+                setSortDirection(direction);
+              }}
+              onToggleFilter={toggleFilter}
+            />
             <Dialog open={showToMakeModal} onOpenChange={setShowToMakeModal}>
               <DialogTrigger asChild>
                 <Button variant="outline" size="icon" aria-label="Open Recipes to Make list">
@@ -231,23 +225,6 @@ export default function CookbookPage() {
               </DialogContent>
             </Dialog>
           </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2 justify-center">
-          {RECIPE_FILTER_OPTIONS.map((opt) => {
-            const active = activeFilters.has(opt.value);
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => toggleFilter(opt.value)}
-                className="rounded-sm"
-                aria-pressed={active}
-              >
-                <Badge variant={active ? 'default' : 'outline'}>{opt.label}</Badge>
-              </button>
-            );
-          })}
         </div>
       </div>
 
