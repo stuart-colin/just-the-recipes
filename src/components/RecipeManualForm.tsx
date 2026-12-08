@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { PlusCircle, XCircle } from 'lucide-react';
 import { useDynamicList } from '@/hooks/useDynamicList';
 import { canAddGroupTitle, findDuplicateGroupTitle } from '@/lib/namedGroups';
+import { parseIngredientLine } from '@/lib/parseIngredientLine';
 import { formStateToRecipeInput, recipeInputToFormState } from '@/lib/recipeFormState';
 import {
   createInitialRecipeState,
@@ -182,6 +183,20 @@ const RecipeManualForm = ({
       type: 'REMOVE_INGREDIENT_ITEM',
       payload: { groupId, itemIndex: itemIndexToRemove },
     });
+  };
+
+  const expandIngredientItem = (groupId: string, itemIndex: number, line: string) => {
+    const parsed = parseIngredientLine(line);
+    const item =
+      typeof parsed === 'string'
+        ? { name: parsed, quantity: null, unit: '', description: '' }
+        : {
+            name: parsed.name,
+            quantity: parsed.quantity ?? null,
+            unit: parsed.unit ?? '',
+            description: parsed.description ?? '',
+          };
+    dispatch({ type: 'REPLACE_INGREDIENT_ITEM', payload: { groupId, itemIndex, item } });
   };
 
   const handleIngredientItemChange = (
@@ -573,6 +588,15 @@ const RecipeManualForm = ({
                             displayClassName="text-sm"
                           />
                         </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 shrink-0 px-2 text-xs"
+                          onClick={() => expandIngredientItem(group.id, itemIndex, item.name)}
+                        >
+                          Add amounts
+                        </Button>
                         <Button
                           type="button"
                           variant="ghost"

@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, type ElementType, type ComponentPropsWithoutRef } from 'react';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 
 type InputType = 'text' | 'number' | 'url' | 'textarea';
 
@@ -31,77 +30,76 @@ const InlineEditable = ({
 }: InlineEditableProps) => {
   const [isEditing, setIsEditing] = useState(false);
   const [currentValue, setCurrentValue] = useState<string>(value == null ? '' : String(value));
-  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const shown = value == null ? '' : String(value);
+  const sizer = (isEditing ? currentValue : shown) || placeholder || '\u00a0';
 
   useEffect(() => {
     if (!isEditing) {
-      setCurrentValue(value == null ? '' : String(value));
+      setCurrentValue(shown);
     }
-  }, [value, isEditing]);
+  }, [shown, isEditing]);
 
   useEffect(() => {
-    if (isEditing && inputRef.current) {
-      inputRef.current.focus();
-      if (
-        'select' in inputRef.current &&
-        typeof inputRef.current.select === 'function' &&
-        (inputType === 'text' || inputType === 'url' || inputType === 'number')
-      ) {
-        inputRef.current.select();
-      }
-    }
-  }, [isEditing, inputType]);
+    if (!isEditing || !inputRef.current) return;
+    inputRef.current.focus();
+    inputRef.current.select();
+  }, [isEditing]);
 
   const handleSave = () => {
-    const previous = value == null ? '' : String(value);
-    if (currentValue !== previous) {
-      onSave(currentValue);
-    }
+    if (currentValue !== shown) onSave(currentValue);
     setIsEditing(false);
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && inputType !== 'textarea') {
-      e.preventDefault();
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && inputType !== 'textarea') {
+      event.preventDefault();
       handleSave();
-    } else if (e.key === 'Escape') {
-      setCurrentValue(value == null ? '' : String(value));
+    } else if (event.key === 'Escape') {
+      setCurrentValue(shown);
       setIsEditing(false);
     }
   };
 
-  const InputElement = inputType === 'textarea' ? Textarea : Input;
-
-  if (isEditing) {
-    return (
-      <InputElement
-        ref={inputRef as never}
-        type={inputType === 'textarea' ? undefined : inputType}
-        value={currentValue}
-        onChange={(e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-          setCurrentValue(e.target.value)
-        }
-        onBlur={handleSave}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-        className={`p-0 h-auto bg-transparent border-primary border-dashed focus:border-solid focus:ring-1 focus:ring-primary ${inputClassName}`}
-        {...(inputType === 'textarea' ? { rows: 2 } : {})}
-        {...inputProps}
-      />
-    );
-  }
-
   return (
     <DisplayComponent
-      onClick={() => setIsEditing(true)}
-      className={`cursor-pointer hover:bg-muted/30 p-0 rounded min-h-[1.5em] inline-block ${className} ${displayClassName}`}
-      title={`Click to edit ${placeholder.toLowerCase()}`}
+      className={cn('relative inline-block max-w-full align-baseline', className, displayClassName)}
+      title={isEditing ? undefined : `Click to edit ${placeholder.toLowerCase()}`}
       {...displayProps}
     >
-      {value != null && value !== '' ? (
-        value
-      ) : (
-        <span className="text-muted-foreground italic">{placeholder}</span>
+      <span
+        className={cn(
+          'whitespace-pre-wrap break-words',
+          isEditing && 'invisible',
+          !isEditing && 'cursor-text rounded-sm',
+          !isEditing && !shown && 'italic text-muted-foreground',
+        )}
+        onClick={() => setIsEditing(true)}
+        aria-hidden={isEditing}
+      >
+        {sizer}
+      </span>
+      {isEditing && (
+        <textarea
+          {...inputProps}
+          ref={inputRef}
+          value={currentValue}
+          rows={1}
+          onChange={(event) => {
+            const next = event.target.value;
+            setCurrentValue(inputType === 'textarea' ? next : next.replace(/\n/g, ''));
+          }}
+          onBlur={handleSave}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          style={{ font: 'inherit', letterSpacing: 'inherit', color: 'inherit' }}
+          className={cn(
+            inputClassName,
+            'absolute inset-0 m-0 h-full w-full resize-none overflow-hidden border-0 bg-transparent p-0 whitespace-pre-wrap break-words shadow-none outline outline-1 outline-offset-2 outline-dashed outline-primary',
+            'focus-visible:outline-solid placeholder:italic placeholder:text-muted-foreground',
+          )}
+        />
       )}
     </DisplayComponent>
   );

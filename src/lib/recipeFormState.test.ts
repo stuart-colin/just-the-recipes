@@ -27,11 +27,11 @@ describe('recipe form mapping', () => {
     expect(state.description).toBe('A bold pot.');
     expect(state.servings).toBe('6 servings');
     expect(state.ingredients[0].title).toBe('');
-    expect(state.ingredients[0].items[0]).toMatchObject({
-      name: '1 cup broccoli',
-      plain: true,
-      quantity: null,
-      unit: '',
+    expect(state.ingredients[0].items[0]).toEqual({
+      name: 'broccoli',
+      quantity: 1,
+      unit: 'cup',
+      description: '',
     });
     expect(state.ingredients[0].items[1].plain).toBeUndefined();
     expect(state.images.gallery).toEqual(imported.images?.gallery);
@@ -43,13 +43,25 @@ describe('recipe form mapping', () => {
       ingredients: [
         {
           items: [
-            '1 cup broccoli',
+            { name: 'broccoli', quantity: 1, unit: 'cup' },
             { name: 'cheddar', quantity: 1, unit: 'cup', description: 'shredded' },
           ],
         },
       ],
       images: imported.images,
     });
+  });
+
+  it('keeps a line without an amount as one field', () => {
+    const state = recipeInputToFormState({
+      title: 'Soup',
+      ingredients: [{ items: ['salt to taste'] }],
+    });
+    expect(state.ingredients[0].items[0]).toMatchObject({
+      name: 'salt to taste',
+      plain: true,
+    });
+    expect(formStateToRecipeInput(state).ingredients).toEqual([{ items: ['salt to taste'] }]);
   });
 
   it('keeps an untitled instruction group', () => {

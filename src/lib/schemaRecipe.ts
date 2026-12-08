@@ -1,4 +1,5 @@
-import type { IngredientSection, InstructionSection, RecipeInput } from '@/types';
+import type { IngredientItem, IngredientSection, InstructionSection, RecipeInput } from '@/types';
+import { parseIngredientLine } from './parseIngredientLine';
 import { sanitizeHttpUrl } from './utils';
 
 const LIMITS = {
@@ -386,7 +387,7 @@ function mergeRelatedPageImages(chosen: string[], pageImages: string[]): string[
 }
 
 function mapIngredients(value: unknown): IngredientSection[] | undefined {
-  const items: string[] = [];
+  const items: Array<IngredientItem | string> = [];
   const visit = (node: unknown) => {
     if (items.length >= LIMITS.ingredients) return;
     if (Array.isArray(node)) {
@@ -394,7 +395,7 @@ function mapIngredients(value: unknown): IngredientSection[] | undefined {
       return;
     }
     const line = oneLine(node, LIMITS.ingredient);
-    if (line) items.push(line);
+    if (line) items.push(parseIngredientLine(line));
   };
   visit(value);
   if (!items.length) return undefined;

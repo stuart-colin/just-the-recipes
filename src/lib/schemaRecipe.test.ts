@@ -63,7 +63,7 @@ describe('recipeFromJsonLd', () => {
       title: 'Weeknight Chili',
       author: 'Ada Lovelace',
       description: 'A bold pot.',
-      ingredients: [{ items: ['1 lb beef', 'fish & chips'] }],
+      ingredients: [{ items: [{ name: 'beef', quantity: 1, unit: 'lb' }, 'fish & chips'] }],
       instructions: [
         { title: 'Prep', steps: ['Chop the onions.', 'Brown the beef.'] },
         { steps: ['Simmer for an hour.'] },

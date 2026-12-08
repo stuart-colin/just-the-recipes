@@ -10,7 +10,7 @@ describe('RecipeManualForm', () => {
         initialRecipe: {
           title: 'Soup',
           description: 'A bold pot.',
-          ingredients: [{ items: ['1 cup broccoli'] }],
+          ingredients: [{ items: ['1 cup broccoli', 'salt to taste'] }],
           images: {
             main: 'https://cdn.example.com/soup.jpg',
             gallery: ['https://cdn.example.com/soup-2.jpg'],
@@ -22,7 +22,10 @@ describe('RecipeManualForm', () => {
     );
 
     expect(html).toContain('A bold pot.');
-    expect(html).toContain('1 cup broccoli');
+    expect(html).toContain('broccoli');
+    expect(html).not.toContain('1 cup broccoli');
+    expect(html).toContain('salt to taste');
+    expect(html).toContain('Add amounts');
     expect(html).toContain('Use as main');
     expect(html).toContain('https://cdn.example.com/soup.jpg');
     expect(html).toContain('https://cdn.example.com/soup-2.jpg');

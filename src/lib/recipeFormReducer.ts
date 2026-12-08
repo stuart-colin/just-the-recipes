@@ -47,6 +47,7 @@ export type RecipeAction =
   | { type: 'ADD_INGREDIENT_ITEM'; payload: { groupId: string } }
   | { type: 'REMOVE_INGREDIENT_ITEM'; payload: { groupId: string; itemIndex: number } }
   | { type: 'UPDATE_INGREDIENT_ITEM'; payload: { groupId: string; itemIndex: number; field: string; value: string } }
+  | { type: 'REPLACE_INGREDIENT_ITEM'; payload: { groupId: string; itemIndex: number; item: IngredientItemForm } }
   | { type: 'ADD_INSTRUCTION_GROUP'; payload: { title: string; id: string } }
   | { type: 'REMOVE_INSTRUCTION_GROUP'; payload: { groupId: string } }
   | { type: 'UPDATE_INSTRUCTION_GROUP_NAME'; payload: { groupId: string; newName: string } }
@@ -161,17 +162,14 @@ export const recipeReducer = (state: RecipeFormState, action: RecipeAction): Rec
       const { groupId } = action.payload;
       return {
         ...state,
-        ingredients: state.ingredients.map((group) => {
-          if (group.id !== groupId) return group;
-          const plain = group.items.length > 0 && group.items.every((item) => item.plain);
-          return {
-            ...group,
-            items: [
-              ...group.items,
-              { name: '', quantity: null, unit: '', description: '', ...(plain ? { plain: true } : {}) },
-            ],
-          };
-        }),
+        ingredients: state.ingredients.map((group) =>
+          group.id === groupId
+            ? {
+                ...group,
+                items: [...group.items, { name: '', quantity: null, unit: '', description: '' }],
+              }
+            : group
+        ),
       };
     }
     case 'REMOVE_INGREDIENT_ITEM': {
@@ -181,6 +179,20 @@ export const recipeReducer = (state: RecipeFormState, action: RecipeAction): Rec
         ingredients: state.ingredients.map((group) =>
           group.id === groupId
             ? { ...group, items: group.items.filter((_, i) => i !== itemIndex) }
+            : group
+        ),
+      };
+    }
+    case 'REPLACE_INGREDIENT_ITEM': {
+      const { groupId, itemIndex, item } = action.payload;
+      return {
+        ...state,
+        ingredients: state.ingredients.map((group) =>
+          group.id === groupId
+            ? {
+                ...group,
+                items: group.items.map((current, index) => (index === itemIndex ? item : current)),
+              }
             : group
         ),
       };

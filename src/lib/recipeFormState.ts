@@ -1,4 +1,5 @@
 import type { IngredientItem, IngredientSection, InstructionSection, RecipeInput } from '@/types';
+import { parseIngredientLine } from './parseIngredientLine';
 import {
   createInitialRecipeState,
   type IngredientItemForm,
@@ -18,22 +19,26 @@ function optionalNumber(value: unknown): number | null {
   return null;
 }
 
-function toFormIngredient(item: IngredientItem | string): IngredientItemForm {
-  if (typeof item === 'string') {
-    return { name: item, quantity: null, unit: '', description: '', plain: true };
-  }
+function formItemFromParsed(item: IngredientItem): IngredientItemForm {
   const quantity =
     typeof item.quantity === 'number' || typeof item.quantity === 'string' ? item.quantity : null;
-  const unit = text(item.unit);
-  const description = text(item.description);
-  const structured = (quantity != null && quantity !== '') || Boolean(unit.trim() || description.trim());
   return {
     name: text(item.name),
     quantity: quantity === '' ? null : quantity,
-    unit,
-    description,
-    ...(structured ? {} : { plain: true }),
+    unit: text(item.unit),
+    description: text(item.description),
   };
+}
+
+function toFormIngredient(item: IngredientItem | string): IngredientItemForm {
+  if (typeof item === 'string') {
+    const parsed = parseIngredientLine(item);
+    if (typeof parsed === 'string') {
+      return { name: parsed, quantity: null, unit: '', description: '', plain: true };
+    }
+    return formItemFromParsed(parsed);
+  }
+  return formItemFromParsed(item);
 }
 
 /** Turn a stored or imported recipe into form state. Untitled groups stay editable. */
