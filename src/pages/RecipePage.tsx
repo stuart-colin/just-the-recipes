@@ -4,10 +4,11 @@ import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
 import { useCopyLink } from '@/hooks/useCopyLink';
 import { getCookbookById } from '@/lib/cookbookService';
-import { deleteRecipeFromCookbook, getRecipeBySlug } from '@/lib/recipeService';
+import { deleteRecipeFromCookbook, getRecipeBySlug, updateRecipeInCookbook } from '@/lib/recipeService';
 import { recipeDisplayTitle } from '@/lib/utils';
-import type { Cookbook, Recipe } from '@/types';
+import type { Cookbook, Recipe, RecipeInput } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
+import RecipeManualForm from '@/components/RecipeManualForm';
 import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
 import { ErrorState } from '@/components/states/ErrorState';
@@ -32,6 +33,7 @@ export default function RecipePage() {
   const [loading, setLoading] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,6 +124,11 @@ export default function RecipePage() {
               Copy recipe link
             </Button>
             {isOwner && (
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)} disabled={isDeleting}>
+                Edit recipe
+              </Button>
+            )}
+            {isOwner && (
               <Button
                 variant="outline"
                 size="sm"
@@ -138,6 +145,36 @@ export default function RecipePage() {
         selectedRecipe={recipe}
         onRecipeMetaChange={(patch) => setRecipe((prev) => (prev ? { ...prev, ...patch } : prev))}
       />
+
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Edit recipe</DialogTitle>
+            <DialogDescription>
+              Changes stay on this recipe. The link and cook notes stay with it.
+            </DialogDescription>
+          </DialogHeader>
+          <RecipeManualForm
+            key={recipe.id}
+            initialRecipe={recipe}
+            submitLabel="Save changes"
+            resetOnSuccess={false}
+            onSubmit={async (data: RecipeInput) => {
+              try {
+                const updated = await updateRecipeInCookbook(cookbookId, recipe.id, data);
+                setRecipe(updated);
+                setEditing(false);
+                toast.success('Saved changes');
+                return true;
+              } catch (err) {
+                console.error('Recipe update failed', err);
+                toast.error(err instanceof Error ? err.message : 'Could not save changes');
+                return false;
+              }
+            }}
+          />
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmDelete} onOpenChange={(open) => !isDeleting && setConfirmDelete(open)}>
         <DialogContent>

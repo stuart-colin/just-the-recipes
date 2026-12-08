@@ -1,8 +1,10 @@
 export interface IngredientItemForm {
   name: string;
-  quantity: number | null;
+  quantity: number | string | null;
   unit: string;
   description: string;
+  /** One text line, used for imported ingredients that have no quantity or unit. */
+  plain?: boolean;
 }
 
 export interface IngredientGroupForm {
@@ -20,8 +22,9 @@ export interface InstructionGroupForm {
 export interface RecipeFormState {
   title: string;
   author: string;
+  description: string;
   source: string;
-  servings: number | null;
+  servings: number | string | null;
   serving_size: string;
   calories_per_serving: number | null;
   prep_time: string;
@@ -52,9 +55,24 @@ export type RecipeAction =
   | { type: 'UPDATE_INSTRUCTION_STEP'; payload: { groupId: string; stepIndex: number; value: string } }
   | { type: 'RESET_FORM' };
 
+function parseQuantity(value: string): number | string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const amount = Number(trimmed);
+    return Number.isFinite(amount) ? amount : trimmed;
+  }
+  return trimmed;
+}
+
+function parseServings(value: string): number | string | null {
+  return parseQuantity(value);
+}
+
 export const createInitialRecipeState = (): RecipeFormState => ({
   title: '',
   author: '',
+  description: '',
   source: '',
   servings: null,
   serving_size: '',
@@ -88,9 +106,15 @@ export const recipeReducer = (state: RecipeFormState, action: RecipeAction): Rec
   switch (action.type) {
     case 'UPDATE_FIELD': {
       const { name, value } = action.payload;
-      if (name === 'servings' || name === 'calories_per_serving') {
+      if (name === 'calories_per_serving') {
         const numValue = parseFloat(value);
-        return { ...state, [name]: value === '' ? null : Number.isNaN(numValue) ? null : numValue };
+        return {
+          ...state,
+          calories_per_serving: value.trim() === '' || Number.isNaN(numValue) ? null : numValue,
+        };
+      }
+      if (name === 'servings') {
+        return { ...state, servings: parseServings(value) };
       }
       return { ...state, [name]: value };
     }
@@ -137,14 +161,17 @@ export const recipeReducer = (state: RecipeFormState, action: RecipeAction): Rec
       const { groupId } = action.payload;
       return {
         ...state,
-        ingredients: state.ingredients.map((group) =>
-          group.id === groupId
-            ? {
-                ...group,
-                items: [...group.items, { name: '', quantity: null, unit: '', description: '' }],
-              }
-            : group
-        ),
+        ingredients: state.ingredients.map((group) => {
+          if (group.id !== groupId) return group;
+          const plain = group.items.length > 0 && group.items.every((item) => item.plain);
+          return {
+            ...group,
+            items: [
+              ...group.items,
+              { name: '', quantity: null, unit: '', description: '', ...(plain ? { plain: true } : {}) },
+            ],
+          };
+        }),
       };
     }
     case 'REMOVE_INGREDIENT_ITEM': {
@@ -167,11 +194,7 @@ export const recipeReducer = (state: RecipeFormState, action: RecipeAction): Rec
           const updatedItems = group.items.map((item, idx) => {
             if (idx !== itemIndex) return item;
             if (field === 'quantity') {
-              const numValue = parseFloat(value);
-              return {
-                ...item,
-                quantity: value === '' ? null : Number.isNaN(numValue) ? null : numValue,
-              };
+              return { ...item, quantity: parseQuantity(value) };
             }
             return { ...item, [field]: value };
           });

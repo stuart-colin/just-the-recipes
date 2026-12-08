@@ -6,7 +6,7 @@ import { fetchImportedRecipe } from '@/lib/importRecipeUrl';
 import { importCodeFromError, messageForImportCode } from '@/lib/importRecipeMessages';
 import { isAllowedHttpUrl } from '@/lib/utils';
 import type { RecipeInput } from '@/types';
-import RecipeDetail from './RecipeDetail';
+import RecipeManualForm from './RecipeManualForm';
 
 interface RecipeUrlImportFormProps {
   onSubmit: (data: RecipeInput) => Promise<boolean>;
@@ -16,12 +16,12 @@ const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [previewData, setPreviewData] = useState<RecipeInput | null>(null);
+  const [previewKey, setPreviewKey] = useState(0);
   const [isImporting, setIsImporting] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleImport = async (event: FormEvent) => {
     event.preventDefault();
-    if (isImporting || isSubmitting) return;
+    if (isImporting) return;
 
     const trimmed = url.trim();
     setPreviewData(null);
@@ -36,6 +36,7 @@ const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
     try {
       const recipe = await fetchImportedRecipe(trimmed);
       setPreviewData(recipe);
+      setPreviewKey((key) => key + 1);
     } catch (importError) {
       console.error('Recipe import failed', importError);
       setError(messageForImportCode(importCodeFromError(importError)));
@@ -44,22 +45,8 @@ const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
     }
   };
 
-  const handleAdd = async () => {
-    if (!previewData || isSubmitting || isImporting) return;
-    setIsSubmitting(true);
-    setError('');
-    try {
-      const success = await onSubmit(previewData);
-      if (success) {
-        setUrl('');
-        setPreviewData(null);
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   return (
+    <div className="space-y-4">
     <form onSubmit={handleImport} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="recipeUrl">Recipe URL</Label>
@@ -74,7 +61,7 @@ const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
             setPreviewData(null);
             setError('');
           }}
-          disabled={isImporting || isSubmitting}
+          disabled={isImporting}
         />
       </div>
 
@@ -84,27 +71,24 @@ const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
         </p>
       )}
 
-      <Button type="submit" disabled={isImporting || isSubmitting}>
+      <Button type="submit" disabled={isImporting}>
         {isImporting ? 'Importing…' : 'Import'}
       </Button>
+    </form>
 
       {previewData && (
-        <div className="mt-3 border-t pt-3 space-y-4">
-          <h3 className="text-lg font-semibold">Recipe Preview</h3>
-          <RecipeDetail
-            selectedRecipe={{
-              ...previewData,
-              id: 'preview',
-              slug: previewData.slug || 'preview',
-            }}
-            onClose={null}
+        <div className="mt-3 space-y-4 border-t pt-3">
+          <h3 className="text-lg font-semibold">Review before adding</h3>
+          <RecipeManualForm
+            key={previewKey}
+            initialRecipe={previewData}
+            onSubmit={onSubmit}
+            submitLabel="Add recipe"
+            resetOnSuccess={false}
           />
-          <Button type="button" onClick={handleAdd} disabled={isSubmitting}>
-            {isSubmitting ? 'Submitting…' : 'Add recipe'}
-          </Button>
         </div>
       )}
-    </form>
+    </div>
   );
 };
 

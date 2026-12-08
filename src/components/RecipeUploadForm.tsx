@@ -1,8 +1,7 @@
-import { useState, useRef, type FormEvent, type ChangeEvent } from 'react';
-import { Button } from '@/components/ui/button';
+import { useState, useRef, type ChangeEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import RecipeDetail from './RecipeDetail';
+import RecipeManualForm from './RecipeManualForm';
 import type { RecipeInput } from '@/types';
 
 interface RecipeUploadFormProps {
@@ -14,11 +13,10 @@ function isJsonFile(file: File): boolean {
 }
 
 const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
-  const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [fileName, setFileName] = useState('');
   const [previewData, setPreviewData] = useState<RecipeInput | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
   const readGenerationRef = useRef(0);
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -27,7 +25,6 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
     const generation = readGenerationRef.current;
 
     if (!selectedFile) {
-      setFile(null);
       setFileName('');
       setPreviewData(null);
       setError('');
@@ -35,14 +32,12 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
     }
 
     if (!isJsonFile(selectedFile)) {
-      setFile(null);
       setFileName('');
       setPreviewData(null);
       setError('Please select a valid JSON file.');
       return;
     }
 
-    setFile(selectedFile);
     setFileName(selectedFile.name);
     setPreviewData(null);
     setError('');
@@ -54,6 +49,7 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
         const parsedData = JSON.parse(String(event.target?.result ?? '')) as RecipeInput;
         if (parsedData && (parsedData.title || parsedData.name)) {
           setPreviewData(parsedData);
+          setPreviewKey(generation);
           setError('');
         } else {
           setPreviewData(null);
@@ -69,32 +65,8 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
     reader.readAsText(selectedFile);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    if (!file || !previewData || isSubmitting) {
-      if (!file || !previewData) {
-        setError('Please select a file and ensure it is parsed correctly for preview.');
-      }
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
-      const success = await onSubmit(previewData);
-      if (success) {
-        setFile(null);
-        setFileName('');
-        setPreviewData(null);
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <div className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="recipeFile">Upload Recipe JSON File</Label>
         <Input
@@ -102,7 +74,6 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
           type="file"
           accept=".json,application/json"
           onChange={handleFileInputChange}
-          disabled={isSubmitting}
         />
         {fileName && (
           <p className="text-sm text-muted-foreground mt-1 pt-2">Selected: {fileName}</p>
@@ -111,27 +82,18 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
       {error && <p className="text-sm text-destructive">{error}</p>}
 
       {previewData && (
-        <div className="mt-3 border-t pt-3">
-          <h3 className="text-lg font-semibold mb-3">Recipe Preview</h3>
-          <RecipeDetail
-            selectedRecipe={{
-              ...previewData,
-              id: 'preview',
-              slug: previewData.slug || 'preview',
-            }}
-            onClose={null}
+        <div className="mt-3 space-y-4 border-t pt-3">
+          <h3 className="mb-3 text-lg font-semibold">Review before adding</h3>
+          <RecipeManualForm
+            key={previewKey}
+            initialRecipe={previewData}
+            onSubmit={onSubmit}
+            submitLabel="Add recipe"
+            resetOnSuccess={false}
           />
         </div>
       )}
-
-      <Button
-        type="submit"
-        disabled={!file || !previewData || !!error || isSubmitting}
-        className="mt-4"
-      >
-        {isSubmitting ? 'Submitting…' : 'Upload and Submit Recipe'}
-      </Button>
-    </form>
+    </div>
   );
 };
 

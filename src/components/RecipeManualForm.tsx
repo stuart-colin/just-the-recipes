@@ -1,26 +1,63 @@
-import { useState, useReducer, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useState, useReducer, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PlusCircle, XCircle } from 'lucide-react';
 import { useDynamicList } from '@/hooks/useDynamicList';
 import { canAddGroupTitle, findDuplicateGroupTitle } from '@/lib/namedGroups';
+import { formStateToRecipeInput, recipeInputToFormState } from '@/lib/recipeFormState';
 import {
-  initialRecipeState,
+  createInitialRecipeState,
   recipeReducer,
   type IngredientGroupForm,
   type InstructionGroupForm,
+  type RecipeFormState,
 } from '@/lib/recipeFormReducer';
+import { isAllowedHttpUrl } from '@/lib/utils';
 import InlineEditable from './InlineEditable';
 import RecipeSectionGroup from './RecipeSectionGroup';
 import type { RecipeInput } from '@/types';
 
 interface RecipeManualFormProps {
   onSubmit: (data: RecipeInput) => Promise<boolean>;
+  initialRecipe?: RecipeInput;
+  submitLabel?: string;
+  resetOnSuccess?: boolean;
 }
 
-const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
-  const [recipeData, dispatch] = useReducer(recipeReducer, initialRecipeState);
+function RecipePhoto({ url, alt }: { url: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+  if (!url || failed) {
+    return (
+      <div className="flex aspect-square w-full items-center justify-center rounded-lg bg-muted p-2 text-center text-xs text-muted-foreground">
+        Photo unavailable
+      </div>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt={alt}
+      loading="lazy"
+      className="aspect-square w-full rounded-lg object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+const RecipeManualForm = ({
+  onSubmit,
+  initialRecipe,
+  submitLabel = 'Submit Recipe',
+  resetOnSuccess = true,
+}: RecipeManualFormProps) => {
+  const [seed] = useState<RecipeFormState>(() =>
+    initialRecipe ? recipeInputToFormState(initialRecipe) : createInitialRecipeState()
+  );
+  const [recipeData, dispatch] = useReducer(recipeReducer, seed);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -32,7 +69,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     flushPending: flushCategories,
     removeItem: removeCategory,
     updateList: updateCategoriesList,
-  } = useDynamicList(initialRecipeState.categories);
+  } = useDynamicList(seed.categories);
   const {
     list: galleryImages,
     newItem: newGalleryImage,
@@ -41,7 +78,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     flushPending: flushGallery,
     removeItem: removeGalleryImage,
     updateList: updateGalleryImagesList,
-  } = useDynamicList(initialRecipeState.images.gallery);
+  } = useDynamicList(seed.images.gallery);
   const {
     list: notes,
     newItem: newNote,
@@ -50,14 +87,47 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     flushPending: flushNotes,
     removeItem: removeNote,
     updateList: updateNotesList,
-  } = useDynamicList(initialRecipeState.notes);
+  } = useDynamicList(seed.notes);
 
   const handleFieldSave = (name: string, value: string) => {
     dispatch({ type: 'UPDATE_FIELD', payload: { name, value } });
   };
 
   const handleNestedFieldSave = (parentKey: string, childKey: string, value: string) => {
-    dispatch({ type: 'UPDATE_NESTED_FIELD', payload: { parentKey, childKey, value } });
+    if (parentKey === 'images' && childKey === 'main' && value.trim() && !isAllowedHttpUrl(value.trim())) {
+      setFormError('Photo URL must start with http:// or https://.');
+      return;
+    }
+    setFormError(null);
+    dispatch({ type: 'UPDATE_NESTED_FIELD', payload: { parentKey, childKey, value: value.trim() } });
+  };
+
+  const addPhoto = () => {
+    const url = newGalleryImage.trim();
+    if (!url) return;
+    if (!isAllowedHttpUrl(url)) {
+      setFormError('Photo URL must start with http:// or https://.');
+      return;
+    }
+    if (galleryImages.length >= 20) {
+      setFormError('A recipe can have up to 20 extra photos.');
+      return;
+    }
+    setFormError(null);
+    addGalleryImage();
+  };
+
+  const promoteGalleryPhoto = (index: number) => {
+    const url = galleryImages[index];
+    if (!url) return;
+    const next = galleryImages.filter((_, itemIndex) => itemIndex !== index);
+    const previous = recipeData.images.main.trim();
+    if (previous && previous !== url) next.unshift(previous);
+    updateGalleryImagesList(next);
+    dispatch({
+      type: 'UPDATE_NESTED_FIELD',
+      payload: { parentKey: 'images', childKey: 'main', value: url },
+    });
   };
 
   const [newIngredientGroupName, setNewIngredientGroupName] = useState('');
@@ -207,6 +277,23 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
     const flushedGallery = flushGallery();
     const flushedNotes = flushNotes();
 
+    if (recipeData.images.main.trim() && !isAllowedHttpUrl(recipeData.images.main.trim())) {
+      setFormError('Photo URL must start with http:// or https://.');
+      return;
+    }
+    if (flushedGallery.some((url) => !isAllowedHttpUrl(url))) {
+      setFormError('Each photo URL must start with http:// or https://.');
+      return;
+    }
+    if (flushedGallery.length > 20) {
+      setFormError('A recipe can have up to 20 extra photos.');
+      return;
+    }
+    if (recipeData.source.trim() && !isAllowedHttpUrl(recipeData.source.trim())) {
+      setFormError('Source URL must start with http:// or https://.');
+      return;
+    }
+
     let ingredientsSource: IngredientGroupForm[] = recipeData.ingredients;
     let instructionsSource: InstructionGroupForm[] = recipeData.instructions;
 
@@ -236,48 +323,19 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
       setNewInstructionGroupNameState('');
     }
 
-    const ingredientsForSubmission = ingredientsSource
-      .map((group) => ({
-        ...group,
-        items: group.items.filter(
-          (item) =>
-            item.name?.trim() ||
-            (item.quantity !== null && item.quantity?.toString().trim()) ||
-            item.unit?.trim() ||
-            item.description?.trim()
-        ),
-      }))
-      .filter((group) => group.title?.trim() && group.items.length > 0);
-
-    const instructionsForSubmission = instructionsSource
-      .map((group) => ({
-        ...group,
-        steps: group.steps.filter((step) => step.trim()),
-      }))
-      .filter((group) => group.title?.trim() && group.steps.length > 0);
-
-    const finalRecipeData: RecipeInput = {
-      title: recipeData.title,
-      author: recipeData.author || undefined,
-      source: recipeData.source || undefined,
-      servings: recipeData.servings,
-      serving_size: recipeData.serving_size || undefined,
-      calories_per_serving: recipeData.calories_per_serving,
-      prep_time: recipeData.prep_time || undefined,
-      cook_time: recipeData.cook_time || undefined,
-      inactive_time: recipeData.inactive_time || undefined,
-      total_time: recipeData.total_time || undefined,
+    const finalRecipeData = formStateToRecipeInput({
+      ...recipeData,
       categories: flushedCategories,
-      images: { main: recipeData.images.main, gallery: flushedGallery },
       notes: flushedNotes,
-      ingredients: ingredientsForSubmission.map(({ id: _id, ...rest }) => rest),
-      instructions: instructionsForSubmission.map(({ id: _id, ...rest }) => rest),
-    };
+      images: { main: recipeData.images.main, gallery: flushedGallery },
+      ingredients: ingredientsSource,
+      instructions: instructionsSource,
+    });
 
     setIsSubmitting(true);
     try {
       const success = await onSubmit(finalRecipeData);
-      if (success) {
+      if (success && resetOnSuccess) {
         dispatch({ type: 'RESET_FORM' });
         updateCategoriesList([]);
         updateGalleryImagesList([]);
@@ -313,6 +371,16 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
               displayClassName="text-lg"
             />
           </div>
+          <div className="mt-3 text-base text-muted-foreground">
+            <InlineEditable
+              value={recipeData.description}
+              onSave={(value) => handleFieldSave('description', value)}
+              placeholder="Description"
+              inputType="textarea"
+              inputClassName="text-base"
+              displayClassName="text-base"
+            />
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-6 pb-4 border-b">
@@ -321,9 +389,8 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
             <InlineEditable
               value={recipeData.servings}
               onSave={(v) => handleFieldSave('servings', v)}
-              placeholder="e.g. 4"
-              inputType="number"
-              inputClassName="w-16 text-sm"
+              placeholder="e.g. 4 or 6 servings"
+              inputClassName="w-28 text-sm"
               displayClassName="text-sm"
             />
           </div>
@@ -394,61 +461,80 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
           <div className="md:col-span-1 space-y-4">
             <div>
               {recipeData.images.main ? (
-                <img
-                  src={recipeData.images.main}
-                  alt="Main recipe"
-                  loading="lazy"
-                  className="w-full h-auto rounded-lg object-cover aspect-square mb-2"
-                />
+                <RecipePhoto url={recipeData.images.main} alt="Main recipe" />
               ) : (
-                <div className="w-full aspect-square bg-muted rounded-lg flex items-center justify-center text-muted-foreground mb-2">
-                  <span>Add Main Image</span>
+                <div className="mb-2 flex aspect-square w-full items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                  <span>Add main photo</span>
                 </div>
               )}
-              <InlineEditable
-                value={recipeData.images.main}
-                onSave={(value) => handleNestedFieldSave('images', 'main', value)}
-                placeholder="Enter Main Image URL"
-                inputType="url"
-                inputClassName="w-full text-xs"
-                displayClassName="text-xs"
-              />
-            </div>
-            <div>
-              <Label className="font-semibold text-muted-foreground block mb-1">
-                Gallery Image URLs
-              </Label>
-              {galleryImages.map((imgUrl, index) => (
-                <div key={`gallery-${index}`} className="flex items-center gap-2 mb-2">
-                  <span className="text-xs truncate flex-grow" title={imgUrl}>
-                    {imgUrl || 'Empty URL'}
-                  </span>
+              <div className="mt-2 flex items-start gap-2">
+                <div className="min-w-0 flex-grow">
+                  <InlineEditable
+                    value={recipeData.images.main}
+                    onSave={(value) => handleNestedFieldSave('images', 'main', value)}
+                    placeholder="Main photo URL"
+                    inputType="url"
+                    inputClassName="w-full text-xs"
+                    displayClassName="text-xs break-all"
+                  />
+                </div>
+                {recipeData.images.main && (
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    onClick={() => removeGalleryImage(index)}
-                    aria-label="Remove gallery image"
+                    onClick={() => handleNestedFieldSave('images', 'main', '')}
+                    aria-label="Remove main photo"
                   >
                     <XCircle className="h-3 w-3 text-destructive" />
                   </Button>
-                </div>
-              ))}
-              <div className="flex items-center gap-2">
+                )}
+              </div>
+            </div>
+            <div>
+              <Label className="mb-2 block font-semibold text-muted-foreground">More photos</Label>
+              <div className="grid grid-cols-2 gap-3">
+                {galleryImages.map((imgUrl, index) => (
+                  <div key={`gallery-${imgUrl}-${index}`} className="space-y-1">
+                    <RecipePhoto url={imgUrl} alt="" />
+                    <div className="flex items-center justify-between gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => promoteGalleryPhoto(index)}
+                      >
+                        Use as main
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removeGalleryImage(index)}
+                        aria-label="Remove photo"
+                      >
+                        <XCircle className="h-3 w-3 text-destructive" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 flex items-center gap-2">
                 <Input
-                  placeholder="New gallery image URL"
+                  placeholder="Add a photo URL"
                   type="url"
                   value={newGalleryImage}
                   onChange={(e) => setNewGalleryImage(e.target.value)}
-                  onKeyDown={handleEnterAdd(addGalleryImage)}
-                  className="text-sm h-9"
+                  onKeyDown={handleEnterAdd(addPhoto)}
+                  className="h-9 text-sm"
                 />
                 <Button
                   type="button"
-                  onClick={addGalleryImage}
+                  onClick={addPhoto}
                   size="icon"
                   variant="ghost"
-                  aria-label="Add gallery image"
+                  aria-label="Add photo"
                 >
                   <PlusCircle />
                 </Button>
@@ -470,7 +556,35 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                   groupTitlePlaceholder="Group Name"
                   removeGroupAriaLabel="Remove ingredient group"
                 >
-                  {group.items.map((item, itemIndex) => (
+                  {group.items.map((item, itemIndex) =>
+                    item.plain ? (
+                      <div
+                        key={`item-${group.id}-${itemIndex}`}
+                        className="mb-1 flex items-center gap-2 text-sm"
+                      >
+                        <div className="min-w-0 flex-grow">
+                          <InlineEditable
+                            value={item.name}
+                            onSave={(v) =>
+                              handleIngredientItemChange(group.id, itemIndex, 'name', v)
+                            }
+                            placeholder="Ingredient"
+                            inputClassName="w-full text-sm"
+                            displayClassName="text-sm"
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoveIngredientItem(group.id, itemIndex)}
+                          aria-label="Remove ingredient"
+                          className="h-6 w-6"
+                        >
+                          <XCircle className="h-3 w-3 text-destructive" />
+                        </Button>
+                      </div>
+                    ) : (
                     <div
                       key={`item-${group.id}-${itemIndex}`}
                       className="grid grid-cols-1 sm:grid-cols-12 gap-2 mb-1 items-center text-sm"
@@ -482,7 +596,6 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                             handleIngredientItemChange(group.id, itemIndex, 'quantity', v)
                           }
                           placeholder="Qty"
-                          inputType="number"
                           inputClassName="w-full text-sm h-7"
                           displayClassName="text-sm"
                         />
@@ -533,7 +646,8 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
                         </Button>
                       </div>
                     </div>
-                  ))}
+                    )
+                  )}
                 </RecipeSectionGroup>
               ))}
               <div className="flex items-center gap-2 mt-3 pt-3 border-t">
@@ -622,7 +736,24 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
               <Label className="font-semibold text-muted-foreground block mb-1">Categories</Label>
               {categories.map((cat, index) => (
                 <div key={`cat-${index}`} className="flex items-center gap-2 mb-1 text-xs">
-                  <span className="truncate flex-grow">{cat}</span>
+                  <div className="min-w-0 flex-grow">
+                    <InlineEditable
+                      value={cat}
+                      onSave={(value) => {
+                        const trimmed = value.trim();
+                        if (!trimmed) {
+                          removeCategory(index);
+                          return;
+                        }
+                        updateCategoriesList(
+                          categories.map((item, itemIndex) => (itemIndex === index ? trimmed : item))
+                        );
+                      }}
+                      placeholder="Category"
+                      inputClassName="text-xs"
+                      displayClassName="text-xs"
+                    />
+                  </div>
                   <Button
                     type="button"
                     variant="ghost"
@@ -658,8 +789,26 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
             <div className="mt-4 pt-4 border-t">
               <Label className="font-semibold text-muted-foreground block mb-1">Notes</Label>
               {notes.map((note, index) => (
-                <div key={`note-${index}`} className="flex items-center gap-2 mb-1 text-xs">
-                  <span className="truncate flex-grow">{note}</span>
+                <div key={`note-${index}`} className="mb-1 flex items-start gap-2 text-sm">
+                  <div className="min-w-0 flex-grow">
+                    <InlineEditable
+                      value={note}
+                      onSave={(value) => {
+                        const trimmed = value.trim();
+                        if (!trimmed) {
+                          removeNote(index);
+                          return;
+                        }
+                        updateNotesList(
+                          notes.map((item, itemIndex) => (itemIndex === index ? trimmed : item))
+                        );
+                      }}
+                      placeholder="Note"
+                      inputType="textarea"
+                      inputClassName="text-sm"
+                      displayClassName="text-sm whitespace-pre-wrap"
+                    />
+                  </div>
                   <Button
                     type="button"
                     variant="ghost"
@@ -714,7 +863,7 @@ const RecipeManualForm = ({ onSubmit }: RecipeManualFormProps) => {
       )}
 
       <Button type="submit" className="w-full" disabled={isSubmitting}>
-        {isSubmitting ? 'Submitting…' : 'Submit Recipe'}
+        {isSubmitting ? 'Saving…' : submitLabel}
       </Button>
     </form>
   );

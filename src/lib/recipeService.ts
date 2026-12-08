@@ -60,6 +60,14 @@ function recipesCol(cookbookId: string) {
   return collection(db, ...recipesCollectionPath(cookbookId));
 }
 
+function definedFields(data: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
 function pickKeys(
   data: Record<string, unknown>,
   keys: readonly string[]
@@ -214,6 +222,44 @@ export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput
   await setDoc(doc(db, ...recipeBodyDocPath(cookbookId, slug)), body);
 
   return mapRecipe(slug, cookbookId, summary, body);
+}
+
+/** Owner-only in rules. Keeps the document id, slug, cook stats, and cook notes. */
+export async function updateRecipeInCookbook(
+  cookbookId: string,
+  recipeId: string,
+  input: RecipeInput
+): Promise<Recipe> {
+  const payload = sanitizeRecipePayload(input);
+  const title = String(payload.title);
+  const recipeRef = doc(db, ...recipeDocPath(cookbookId, recipeId));
+  const existing = await getDoc(recipeRef);
+  if (!existing.exists()) {
+    throw new Error('Recipe not found.');
+  }
+  const prev = existing.data();
+  const images =
+    payload.images && typeof payload.images === 'object'
+      ? definedFields(payload.images as Record<string, unknown>)
+      : undefined;
+  const summary = definedFields({
+    ...pickKeys(payload, SUMMARY_KEYS),
+    ...(images ? { images } : {}),
+    title,
+    slug: String(prev.slug || recipeId),
+    cookbookId,
+    timesCooked: typeof prev.timesCooked === 'number' ? prev.timesCooked : 0,
+    onTopShelf: prev.onTopShelf === true,
+    createdAt: prev.createdAt,
+    lastCookedAt: prev.lastCookedAt,
+    updatedAt: serverTimestamp(),
+  });
+  const body = definedFields(pickKeys(payload, BODY_KEYS));
+
+  await setDoc(recipeRef, summary);
+  await setDoc(doc(db, ...recipeBodyDocPath(cookbookId, recipeId)), body);
+
+  return mapRecipe(recipeId, cookbookId, { ...summary, updatedAt: new Date() }, body);
 }
 
 /** Owner-only in rules. Removes cook notes and the recipe body, then the recipe. */
