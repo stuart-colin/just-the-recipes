@@ -75,7 +75,7 @@
         "function": "shareOg"
       },
       {
-        "regex": "^(?!/assets/).*",
+        "source": "**",
         "destination": "/index.html"
       }
     ]
