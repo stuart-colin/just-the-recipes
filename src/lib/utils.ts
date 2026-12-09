@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { parseQuantityRange, parseSingleQuantity } from './parseIngredientLine';
 
 /** Shared classes so native <select> matches <Input>. */
 export const selectControlClassName =
@@ -99,6 +100,30 @@ export function formatQuantity(quantity: number | string | null | undefined): st
 
   if (integerPart === 0) return bestMatch.str;
   return `${integerPart}${bestMatch.str}`;
+}
+
+/**
+ * Format a quantity after applying a serving-size scaling factor. Scales plain
+ * numbers, fraction strings (e.g. "1/2"), and ranges (e.g. "2-3", "1/2-1").
+ */
+export function formatScaledQuantity(
+  quantity: number | string | null | undefined,
+  factor: number
+): string {
+  if (quantity === null || quantity === undefined || quantity === '') return '';
+  if (typeof quantity === 'number') {
+    return formatQuantity(quantity * factor);
+  }
+  const range = parseQuantityRange(quantity);
+  if (range) {
+    if (Math.abs(factor - 1) < 0.001) return quantity;
+    return `${formatQuantity(range[0] * factor)}–${formatQuantity(range[1] * factor)}`;
+  }
+  const single = parseSingleQuantity(quantity);
+  if (single !== null) {
+    return formatQuantity(single * factor);
+  }
+  return String(quantity);
 }
 
 export function recipeDisplayTitle(recipe: { title?: string; name?: string }): string {

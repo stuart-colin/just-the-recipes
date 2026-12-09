@@ -24,13 +24,20 @@ function tidy(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-function readQuantity(input: string): { quantity: number | string; rest: string } | null {
+interface ParsedAmount {
+  value: number;
+  raw: string;
+  rest: string;
+}
+
+function readSingleAmount(input: string): ParsedAmount | null {
   const mixed = input.match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)\b\s*/);
   if (mixed) {
     const denominator = Number(mixed[3]);
     if (!denominator) return null;
     return {
-      quantity: tidy(Number(mixed[1]) + Number(mixed[2]) / denominator),
+      value: tidy(Number(mixed[1]) + Number(mixed[2]) / denominator),
+      raw: `${mixed[1]} ${mixed[2]}/${mixed[3]}`,
       rest: input.slice(mixed[0].length),
     };
   }
@@ -38,7 +45,8 @@ function readQuantity(input: string): { quantity: number | string; rest: string 
   const mixedUnicode = input.match(new RegExp(`^(\\d+)\\s*([${UNICODE}])\\s*`));
   if (mixedUnicode) {
     return {
-      quantity: tidy(Number(mixedUnicode[1]) + UNICODE_FRACTIONS[mixedUnicode[2]]),
+      value: tidy(Number(mixedUnicode[1]) + UNICODE_FRACTIONS[mixedUnicode[2]]),
+      raw: `${mixedUnicode[1]}${mixedUnicode[2]}`,
       rest: input.slice(mixedUnicode[0].length),
     };
   }
@@ -48,7 +56,8 @@ function readQuantity(input: string): { quantity: number | string; rest: string 
     const denominator = Number(fraction[2]);
     if (!denominator) return null;
     return {
-      quantity: tidy(Number(fraction[1]) / denominator),
+      value: tidy(Number(fraction[1]) / denominator),
+      raw: `${fraction[1]}/${fraction[2]}`,
       rest: input.slice(fraction[0].length),
     };
   }
@@ -56,22 +65,78 @@ function readQuantity(input: string): { quantity: number | string; rest: string 
   const unicode = input.match(new RegExp(`^([${UNICODE}])\\s*`));
   if (unicode) {
     return {
-      quantity: UNICODE_FRACTIONS[unicode[1]],
+      value: UNICODE_FRACTIONS[unicode[1]],
+      raw: unicode[1],
       rest: input.slice(unicode[0].length),
     };
   }
 
-  const range = input.match(/^(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*(\d+(?:\.\d+)?)\b\s*/i);
-  if (range) {
-    return { quantity: `${range[1]}-${range[2]}`, rest: input.slice(range[0].length) };
-  }
-
   const amount = input.match(/^(\d+(?:\.\d+)?)\b\s*/);
   if (amount) {
-    return { quantity: Number(amount[1]), rest: input.slice(amount[0].length) };
+    return {
+      value: Number(amount[1]),
+      raw: amount[1],
+      rest: input.slice(amount[0].length),
+    };
   }
 
   return null;
+}
+
+function readQuantity(input: string): { quantity: number | string; rest: string } | null {
+  const first = readSingleAmount(input);
+  if (!first) return null;
+
+  const sep = first.rest.match(/^(?:-|–|to\b)\s*/i);
+  if (sep) {
+    const second = readSingleAmount(first.rest.slice(sep[0].length));
+    if (second) {
+      return { quantity: `${first.raw}-${second.raw}`, rest: second.rest };
+    }
+  }
+
+  return { quantity: first.value, rest: first.rest };
+}
+
+/**
+ * Convert a quantity entered in a form (e.g. "1/2", "1 1/2", "½", "2") to a
+ * number so serving scaling works, while keeping ranges and free text intact.
+ */
+export function parseQuantityValue(value: number | string | null | undefined): number | string | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const normalized = trimmed.replace(/\u2044/g, '/');
+  const parsed = readQuantity(normalized);
+  if (parsed && parsed.rest === '') return parsed.quantity;
+  return trimmed;
+}
+
+/**
+ * Parse a quantity range string like "1-2", "1/2-1", or "½ to 1" into its two
+ * numeric endpoints for scaling. Returns null if the string is not a pure range.
+ */
+export function parseQuantityRange(value: string): [number, number] | null {
+  const normalized = value.trim().replace(/\u2044/g, '/');
+  const first = readSingleAmount(normalized);
+  if (!first) return null;
+  const sep = first.rest.match(/^(?:-|–|to\b)\s*/i);
+  if (!sep) return null;
+  const second = readSingleAmount(first.rest.slice(sep[0].length));
+  if (!second || second.rest !== '') return null;
+  return [first.value, second.value];
+}
+
+/**
+ * Parse a single quantity string like "1/2" or "1 1/2" into a number.
+ * Returns null for ranges or non-numeric strings.
+ */
+export function parseSingleQuantity(value: string): number | null {
+  const normalized = value.trim().replace(/\u2044/g, '/');
+  const parsed = readSingleAmount(normalized);
+  if (!parsed || parsed.rest !== '') return null;
+  return parsed.value;
 }
 
 /**
@@ -82,16 +147,24 @@ export function parseIngredientLine(line: string): IngredientItem | string {
   const original = line.trim();
   if (!original) return original;
 
-  const normalized = original.replace(/\u2044/g, '/').replace(/^(about|approximately|approx\.?|roughly)\s+/i, '');
+  let normalized = original.replace(/\u2044/g, '/');
+  const notes: string[] = [];
+
+  const qualifier = normalized.match(/^(about|approximately|approx\.?|roughly)\s+/i);
+  if (qualifier) {
+    notes.push(qualifier[1].toLowerCase());
+    normalized = normalized.slice(qualifier[0].length);
+  }
+
   const leading = readQuantity(normalized);
   if (!leading) return original;
 
   let rest = leading.rest;
-  let description = '';
-  const paren = rest.match(/^\(([^)]+)\)\s*/);
-  if (paren) {
-    description = paren[1].trim();
-    rest = rest.slice(paren[0].length);
+  const leadingParen = rest.match(/^\(([^)]+)\)\s*/);
+  if (leadingParen) {
+    const inside = leadingParen[1].trim();
+    if (inside) notes.push(inside);
+    rest = rest.slice(leadingParen[0].length);
   }
 
   const unitMatch = rest.match(UNIT_PATTERN);
@@ -99,6 +172,13 @@ export function parseIngredientLine(line: string): IngredientItem | string {
   if (unitMatch) {
     unit = unitMatch[1].replace(/\s+/g, ' ');
     rest = rest.slice(unitMatch[0].length);
+  }
+
+  const postUnitParen = rest.match(/^\(([^)]+)\)\s*/);
+  if (postUnitParen) {
+    const inside = postUnitParen[1].trim();
+    if (inside) notes.push(inside);
+    rest = rest.slice(postUnitParen[0].length);
   }
 
   rest = rest.trim();
@@ -109,9 +189,10 @@ export function parseIngredientLine(line: string): IngredientItem | string {
   if (comma > 0) {
     name = rest.slice(0, comma).trim();
     const prep = rest.slice(comma + 1).trim();
-    description = [description, prep].filter(Boolean).join(', ');
+    if (prep) notes.push(prep);
   }
 
+  const description = notes.join(', ');
   if (!name || name.length > 200 || unit.length > 50 || description.length > 500) return original;
 
   const item: IngredientItem = { name, quantity: leading.quantity };

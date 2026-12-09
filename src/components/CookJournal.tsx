@@ -90,10 +90,6 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
         cookedAt,
         note: logNote.trim() || undefined,
       });
-      onRecipeMetaChange?.({
-        timesCooked: timesCooked + 1,
-        lastCookedAt: cookedAt,
-      });
       setLogOpen(false);
     } catch (err) {
       console.error(err);
@@ -156,9 +152,6 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
     setBusy(true);
     try {
       await deleteCook(cookbookId, recipeId, deleteCookId);
-      onRecipeMetaChange?.({
-        timesCooked: Math.max(0, timesCooked - 1),
-      });
       setDeleteCookId(null);
     } catch (err) {
       console.error(err);

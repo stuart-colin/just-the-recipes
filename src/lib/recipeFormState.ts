@@ -1,5 +1,5 @@
 import type { IngredientItem, IngredientSection, InstructionSection, RecipeInput } from '@/types';
-import { parseIngredientLine } from './parseIngredientLine';
+import { parseQuantityValue } from './parseIngredientLine';
 import {
   createInitialRecipeState,
   type IngredientItemForm,
@@ -8,6 +8,11 @@ import {
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value : '';
+}
+
+function stringItems(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === 'string' && item.trim() !== '');
 }
 
 function optionalNumber(value: unknown): number | null {
@@ -30,40 +35,40 @@ function formItemFromParsed(item: IngredientItem): IngredientItemForm {
   };
 }
 
+/**
+ * Stored plain-string ingredients stay plain on Edit so opening and saving
+ * never silently rewrites them; users can split them via "Add amounts".
+ */
 function toFormIngredient(item: IngredientItem | string): IngredientItemForm {
   if (typeof item === 'string') {
-    const parsed = parseIngredientLine(item);
-    if (typeof parsed === 'string') {
-      return { name: parsed, quantity: null, unit: '', description: '', plain: true };
-    }
-    return formItemFromParsed(parsed);
+    return { name: item, quantity: null, unit: '', description: '', plain: true };
   }
-  return formItemFromParsed(item);
+  if (item && typeof item === 'object') {
+    return formItemFromParsed(item);
+  }
+  return { name: '', quantity: null, unit: '', description: '', plain: true };
 }
 
 /** Turn a stored or imported recipe into form state. Untitled groups stay editable. */
 export function recipeInputToFormState(input: RecipeInput): RecipeFormState {
   const blank = createInitialRecipeState();
-  const ingredients =
-    input.ingredients && input.ingredients.length
-      ? input.ingredients.map((group, index) => ({
-          id: `ingredient-${index}`,
-          title: text(group.title),
-          items: (group.items || []).map(toFormIngredient),
-        }))
-      : blank.ingredients;
-  const instructions =
-    input.instructions && input.instructions.length
-      ? input.instructions.map((group, index) => ({
-          id: `instruction-${index}`,
-          title: text(group.title),
-          steps: (group.steps || []).map((step) => text(step)),
-        }))
-      : blank.instructions;
+  const rawIngredients = Array.isArray(input.ingredients) ? input.ingredients : [];
+  const ingredients = rawIngredients.length
+    ? rawIngredients.map((group, index) => ({
+        id: `ingredient-${index}`,
+        title: text(group?.title),
+        items: (Array.isArray(group?.items) ? group.items : []).map(toFormIngredient),
+      }))
+    : blank.ingredients;
 
-  const gallery = (input.images?.gallery || []).filter(
-    (url): url is string => typeof url === 'string' && url.trim() !== ''
-  );
+  const rawInstructions = Array.isArray(input.instructions) ? input.instructions : [];
+  const instructions = rawInstructions.length
+    ? rawInstructions.map((group, index) => ({
+        id: `instruction-${index}`,
+        title: text(group?.title),
+        steps: (Array.isArray(group?.steps) ? group.steps : []).map((step) => text(step)),
+      }))
+    : blank.instructions;
 
   return {
     title: text(input.title || input.name),
@@ -80,10 +85,10 @@ export function recipeInputToFormState(input: RecipeInput): RecipeFormState {
     cook_time: text(input.cook_time),
     inactive_time: text(input.inactive_time),
     total_time: text(input.total_time),
-    categories: (input.categories || []).filter((item) => item.trim()),
+    categories: stringItems(input.categories),
     images: {
       main: text(input.images?.main),
-      gallery,
+      gallery: stringItems(input.images?.gallery),
     },
     ingredients: ingredients.map((group) => ({
       ...group,
@@ -95,7 +100,7 @@ export function recipeInputToFormState(input: RecipeInput): RecipeFormState {
       ...group,
       steps: group.steps.length ? group.steps : [''],
     })),
-    notes: (input.notes || []).filter((note) => note.trim()),
+    notes: stringItems(input.notes),
   };
 }
 
@@ -107,7 +112,7 @@ function toStoredIngredient(item: IngredientItemForm): IngredientItem | string |
   const name = item.name.trim();
   const unit = item.unit.trim();
   const description = item.description.trim();
-  const quantity = item.quantity;
+  const quantity = parseQuantityValue(item.quantity);
   const hasQuantity = quantity != null && String(quantity).trim() !== '';
   if (!name && !unit && !description && !hasQuantity) return null;
   const stored: IngredientItem = { name };

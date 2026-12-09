@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatQuantity,
   formatRelativeCooked,
+  formatScaledQuantity,
   isAllowedHttpUrl,
   parseServings,
   slugify,
@@ -21,6 +22,17 @@ describe('formatQuantity', () => {
     expect(formatQuantity(0.5)).toBe('½');
     expect(formatQuantity(1.5)).toBe('1½');
     expect(formatQuantity('to taste')).toBe('to taste');
+  });
+});
+
+describe('formatScaledQuantity', () => {
+  it('scales numbers, fraction strings, and ranges', () => {
+    expect(formatScaledQuantity(0.5, 2)).toBe('1');
+    expect(formatScaledQuantity('1/2', 2)).toBe('1');
+    expect(formatScaledQuantity('2-3', 1)).toBe('2-3');
+    expect(formatScaledQuantity('2-3', 2)).toBe('4–6');
+    expect(formatScaledQuantity('1/2-1', 2)).toBe('1–2');
+    expect(formatScaledQuantity('a pinch', 2)).toBe('a pinch');
   });
 });
 

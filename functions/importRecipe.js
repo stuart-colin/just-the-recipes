@@ -1,5 +1,8 @@
 const dns = require('node:dns').promises;
+const http = require('node:http');
+const https = require('node:https');
 const net = require('node:net');
+const zlib = require('node:zlib');
 
 const { checkRecipeUrl, isBlockedIp } = require('./safeUrl');
 const { extractJsonLd } = require('./extractJsonLd');
@@ -21,10 +24,16 @@ class ImportError extends Error {
 }
 
 /**
+ * Resolve a hostname once and verify every returned address is public.
  * @param {string} hostname
+ * @returns {Promise<Array<{ address: string, family: number }>>}
  */
-async function assertPublicDns(hostname) {
-  if (net.isIP(hostname)) return;
+async function resolvePublicAddresses(hostname) {
+  const ipVersion = net.isIP(hostname);
+  if (ipVersion) {
+    if (isBlockedIp(hostname)) throw new ImportError('blocked-host');
+    return [{ address: hostname, family: ipVersion }];
+  }
 
   let records;
   try {
@@ -36,84 +45,155 @@ async function assertPublicDns(hostname) {
   if (!records.length || records.some((record) => isBlockedIp(record.address))) {
     throw new ImportError('blocked-host');
   }
+  return records;
 }
 
 /**
- * @param {Response} response
+ * Custom lookup passed to http/https.request so the socket dials the exact
+ * validated address instead of doing a second DNS lookup (prevents DNS rebinding).
+ * @param {Array<{ address: string, family: number }>} records
  */
-async function readLimited(response) {
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_BYTES) {
-    throw new ImportError('fetch-failed');
-  }
-
-  if (!response.body) {
-    const text = await response.text();
-    if (Buffer.byteLength(text) > MAX_BYTES) throw new ImportError('fetch-failed');
-    return text;
-  }
-
-  const reader = response.body.getReader();
-  /** @type {Buffer[]} */
-  const chunks = [];
-  let received = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    received += value.byteLength;
-    if (received > MAX_BYTES) {
-      await reader.cancel();
-      throw new ImportError('fetch-failed');
+function pinnedLookup(records) {
+  return (_hostname, options, callback) => {
+    const cb = typeof options === 'function' ? options : callback;
+    if (options && typeof options === 'object' && options.all) {
+      cb(null, records);
+      return;
     }
-    chunks.push(Buffer.from(value));
-  }
-  return Buffer.concat(chunks).toString('utf8');
+    cb(null, records[0].address, records[0].family);
+  };
+}
+
+/**
+ * Perform a single HTTP(S) GET pinned to already-validated DNS records, with
+ * one timeout covering both headers and body download plus a strict byte cap.
+ * @param {string} href
+ * @param {Array<{ address: string, family: number }>} records
+ * @returns {Promise<{ status: number, location?: string, body: string }>}
+ */
+function requestPinned(href, records) {
+  return new Promise((resolve, reject) => {
+    const url = new URL(href);
+    const transport = url.protocol === 'https:' ? https : http;
+    let settled = false;
+    let responseStream = null;
+
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      req.destroy();
+      if (responseStream) responseStream.destroy();
+      reject(err instanceof ImportError ? err : new ImportError('fetch-failed'));
+    };
+
+    const req = transport.request(
+      url,
+      {
+        method: 'GET',
+        lookup: pinnedLookup(records),
+        headers: {
+          Accept: 'text/html,application/xhtml+xml',
+          'Accept-Encoding': 'gzip, deflate, br',
+          'User-Agent': 'JustTheRecipes/1.0 (recipe import)',
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        const location = typeof res.headers.location === 'string' ? res.headers.location : undefined;
+
+        if (status >= 300 && status < 400) {
+          res.resume();
+          if (!settled) {
+            settled = true;
+            clearTimeout(timer);
+            resolve({ status, location, body: '' });
+          }
+          return;
+        }
+
+        if (status < 200 || status >= 300) {
+          res.resume();
+          fail(new ImportError('fetch-failed'));
+          return;
+        }
+
+        const declared = Number(res.headers['content-length']);
+        if (Number.isFinite(declared) && declared > MAX_BYTES) {
+          res.resume();
+          fail(new ImportError('fetch-failed'));
+          return;
+        }
+
+        const encoding = String(res.headers['content-encoding'] || '').toLowerCase().trim();
+        let stream = res;
+        if (encoding === 'gzip' || encoding === 'x-gzip') {
+          stream = res.pipe(zlib.createGunzip());
+        } else if (encoding === 'deflate') {
+          stream = res.pipe(zlib.createInflate());
+        } else if (encoding === 'br') {
+          stream = res.pipe(zlib.createBrotliDecompress());
+        }
+        responseStream = stream;
+
+        /** @type {Buffer[]} */
+        const chunks = [];
+        let received = 0;
+
+        stream.on('data', (chunk) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          received += buf.byteLength;
+          if (received > MAX_BYTES) {
+            fail(new ImportError('fetch-failed'));
+            return;
+          }
+          chunks.push(buf);
+        });
+
+        stream.on('end', () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          resolve({ status, location, body: Buffer.concat(chunks).toString('utf8') });
+        });
+
+        stream.on('error', () => fail(new ImportError('fetch-failed')));
+        res.on('error', () => fail(new ImportError('fetch-failed')));
+      }
+    );
+
+    const timer = setTimeout(() => fail(new ImportError('fetch-failed')), TIMEOUT_MS);
+    req.on('error', () => fail(new ImportError('fetch-failed')));
+    req.end();
+  });
 }
 
 /**
  * Fetch a public page and return its JSON-LD blocks. HTML is not returned.
  * @param {unknown} rawUrl
+ * @param {{ request?: typeof requestPinned }} [options]
  * @returns {Promise<{ blocks: unknown[], finalUrl: string, pageImages: string[] }>}
  */
-async function importRecipeFromUrl(rawUrl) {
+async function importRecipeFromUrl(rawUrl, options = {}) {
+  const send = options.request || requestPinned;
   let current = typeof rawUrl === 'string' ? rawUrl.trim() : '';
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     const checked = checkRecipeUrl(current);
     if (!checked.ok) throw new ImportError(checked.code);
-    await assertPublicDns(checked.hostname);
+    const records = await resolvePublicAddresses(checked.hostname);
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    /** @type {Response} */
-    let response;
-    try {
-      response = await fetch(checked.href, {
-        redirect: 'manual',
-        signal: controller.signal,
-        headers: {
-          Accept: 'text/html,application/xhtml+xml',
-          'User-Agent': 'JustTheRecipes/1.0 (recipe import)',
-        },
-      });
-    } catch {
-      throw new ImportError('fetch-failed');
-    } finally {
-      clearTimeout(timer);
-    }
+    const response = await send(checked.href, records);
 
     if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get('location');
-      if (!location || hop === MAX_REDIRECTS) throw new ImportError('fetch-failed');
-      current = new URL(location, checked.href).href;
-      // Drain the redirect body so the connection can be reused.
-      await response.body?.cancel().catch(() => {});
+      if (!response.location || hop === MAX_REDIRECTS) throw new ImportError('fetch-failed');
+      current = new URL(response.location, checked.href).href;
       continue;
     }
 
-    if (!response.ok) throw new ImportError('fetch-failed');
+    if (response.status < 200 || response.status >= 300) throw new ImportError('fetch-failed');
 
-    const html = await readLimited(response);
+    const html = response.body;
     const blocks = extractJsonLd(html);
     if (!blocks.length) throw new ImportError('no-jsonld');
     return { blocks, finalUrl: checked.href, pageImages: extractPageImageUrls(html) };
@@ -122,4 +202,4 @@ async function importRecipeFromUrl(rawUrl) {
   throw new ImportError('fetch-failed');
 }
 
-module.exports = { importRecipeFromUrl, ImportError };
+module.exports = { importRecipeFromUrl, ImportError, resolvePublicAddresses, pinnedLookup };

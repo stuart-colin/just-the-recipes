@@ -2,6 +2,7 @@ import { useState, useRef, type ChangeEvent } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import RecipeManualForm from './RecipeManualForm';
+import { recipeFromUpload } from '@/lib/recipeUpload';
 import type { RecipeInput } from '@/types';
 
 interface RecipeUploadFormProps {
@@ -17,6 +18,7 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
   const [fileName, setFileName] = useState('');
   const [previewData, setPreviewData] = useState<RecipeInput | null>(null);
   const [previewKey, setPreviewKey] = useState(0);
+  const [skippedFields, setSkippedFields] = useState<string[]>([]);
   const readGenerationRef = useRef(0);
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -41,16 +43,18 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
     setFileName(selectedFile.name);
     setPreviewData(null);
     setError('');
+    setSkippedFields([]);
 
     const reader = new FileReader();
     reader.onload = (event) => {
       if (generation !== readGenerationRef.current) return;
       try {
-        const parsedData = JSON.parse(String(event.target?.result ?? '')) as RecipeInput;
-        if (parsedData && (parsedData.title || parsedData.name)) {
-          setPreviewData(parsedData);
+        const upload = recipeFromUpload(JSON.parse(String(event.target?.result ?? '')));
+        if (upload) {
+          setPreviewData(upload.recipe);
           setPreviewKey(generation);
           setError('');
+          setSkippedFields(upload.skipped);
         } else {
           setPreviewData(null);
           setError(
@@ -84,6 +88,11 @@ const RecipeUploadForm = ({ onSubmit }: RecipeUploadFormProps) => {
       {previewData && (
         <div className="mt-3 space-y-4 border-t pt-3">
           <h3 className="mb-3 text-lg font-semibold">Review before adding</h3>
+          {skippedFields.length > 0 && (
+            <p className="text-sm text-muted-foreground" role="status">
+              Some fields had an unexpected format and were left out: {skippedFields.join(', ')}.
+            </p>
+          )}
           <RecipeManualForm
             key={previewKey}
             initialRecipe={previewData}

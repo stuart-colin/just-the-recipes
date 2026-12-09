@@ -11,13 +11,14 @@ import {
   onSnapshot,
   serverTimestamp,
   limit,
+  runTransaction,
   writeBatch,
   FirestoreError,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { createShareCode, isShareCode } from './shareLinks';
-import { COLLECTIONS, cookbookDocPath, shareDocPath } from './firestorePaths';
+import { COLLECTIONS, cookbookDocPath, shareDocPath, userDocPath } from './firestorePaths';
 import type { Cookbook, CookbookVisibility } from '@/types';
 
 const SHARE_CODE_ATTEMPTS = 3;
@@ -67,22 +68,31 @@ export async function ensureDefaultCookbook(ownerId: string, displayName?: strin
     return mapCookbook(d.id, d.data() as Record<string, unknown>);
   }
 
+  // The user doc records the default cookbook so concurrent bootstraps (two tabs,
+  // or sign-up racing the auth listener) create only one.
   const title = displayName ? `${displayName}'s Cookbook` : 'My Cookbook';
-  const ref = await addDoc(collection(db, COLLECTIONS.cookbooks), {
-    ownerId,
-    title,
-    visibility: 'private',
-    shareId: '',
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+  const userRef = doc(db, ...userDocPath(ownerId));
+  const cookbookId = await runTransaction(db, async (tx) => {
+    const userSnap = await tx.get(userRef);
+    const claimed: unknown = userSnap.get('defaultCookbookId');
+    if (typeof claimed === 'string' && claimed) return claimed;
+
+    const ref = doc(collection(db, COLLECTIONS.cookbooks));
+    tx.set(ref, {
+      ownerId,
+      title,
+      visibility: 'private',
+      shareId: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    tx.set(userRef, { defaultCookbookId: ref.id }, { merge: true });
+    return ref.id;
   });
-  return {
-    id: ref.id,
-    ownerId,
-    title,
-    visibility: 'private',
-    shareId: '',
-  };
+
+  const book = await getCookbookById(cookbookId);
+  if (!book) throw new Error('Default cookbook is missing.');
+  return book;
 }
 
 export async function createCookbook(ownerId: string, title: string): Promise<Cookbook> {

@@ -16,7 +16,7 @@ import { X, Bookmark } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import {
-  formatQuantity,
+  formatScaledQuantity,
   parseServings,
   isAllowedHttpUrl,
   recipeDisplayTitle,
@@ -81,36 +81,26 @@ const RecipeDetail = ({
   const formatListItemContent = (item: IngredientItem | string | Record<string, unknown>, isIngredientList: boolean) => {
     if (typeof item === 'object' && item !== null) {
       const obj = item as IngredientItem & { text?: string };
-      if (obj.name && typeof obj.quantity !== 'undefined') {
-        let currentQuantity = obj.quantity;
-        if (
-          isIngredientList &&
-          originalServings > 0 &&
-          typeof obj.quantity === 'number'
-        ) {
-          const scalingFactor = adjustedServings / originalServings;
-          currentQuantity = obj.quantity * scalingFactor;
-        }
-
+      const hasQuantity = obj.quantity != null && obj.quantity !== '';
+      if (obj.name || obj.unit || obj.description || hasQuantity) {
         const parts: string[] = [];
-        if (currentQuantity != null && currentQuantity !== '') {
-          parts.push(formatQuantity(currentQuantity));
+        if (hasQuantity) {
+          const factor =
+            isIngredientList && originalServings > 0 ? adjustedServings / originalServings : 1;
+          parts.push(formatScaledQuantity(obj.quantity, factor));
         }
         if (obj.unit) parts.push(obj.unit);
-        parts.push(obj.name);
+        if (obj.name) parts.push(obj.name);
         let content = parts.join(' ').replace(/\s+/g, ' ').trim();
         if (obj.description) {
-          content = `${content}, ${obj.description}`;
+          content = content ? `${content}, ${obj.description}` : obj.description;
         }
-        return content;
+        if (content) return content;
       }
       if (obj.text && typeof obj.text === 'string') {
         return obj.text;
       }
-      if (obj.name && typeof obj.name === 'string') {
-        return obj.name;
-      }
-      return JSON.stringify(item);
+      return '';
     }
     if (typeof item === 'string') {
       return item;

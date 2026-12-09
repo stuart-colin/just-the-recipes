@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -43,11 +44,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Sign-up bootstraps after setting the display name; the listener fires before that.
+  const signingUpRef = useRef(false);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (next) => {
       setUser(next);
-      if (next) {
+      if (next && !signingUpRef.current) {
         try {
           await bootstrapUser(next);
         } catch (err) {
@@ -72,6 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUpWithEmail = useCallback(async (email: string, password: string, displayName?: string) => {
     setError(null);
+    signingUpRef.current = true;
     try {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       if (displayName?.trim()) {
@@ -82,6 +86,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const message = err instanceof Error ? err.message : 'Sign-up failed';
       setError(message);
       throw err;
+    } finally {
+      signingUpRef.current = false;
     }
   }, []);
 
