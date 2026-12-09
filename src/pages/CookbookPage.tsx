@@ -6,7 +6,8 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { useToMakeListener } from '@/hooks/useToMakeListener';
 import { useCopyLink } from '@/hooks/useCopyLink';
-import { getCookbookById, updateCookbookVisibility } from '@/lib/cookbookService';
+import { getCookbookById, shareCookbook, updateCookbookVisibility } from '@/lib/cookbookService';
+import { cookbookSharePath, isShareCode } from '@/lib/shareLinks';
 import { addToMakeItem, removeToMakeItem } from '@/lib/toMakeService';
 import type { Cookbook } from '@/types';
 import { filterRecipes } from '@/lib/recipeSearch';
@@ -80,8 +81,6 @@ export default function CookbookPage() {
     return sortRecipes(filtered, sortKey, sortDirection);
   }, [recipes, searchTerm, activeFilters, sortKey, sortDirection]);
 
-  const shareUrl = cookbook ? `${window.location.origin}/s/${cookbook.shareId}` : '';
-
   const toggleFilter = (key: RecipeFilterKey) => {
     setActiveFilters((prev) => {
       const next = new Set(prev);
@@ -112,23 +111,36 @@ export default function CookbookPage() {
 
   const handleToggleShare = async () => {
     if (!cookbook) return;
-    const next = cookbook.visibility === 'unlisted' ? 'private' : 'unlisted';
-    await updateCookbookVisibility(cookbook.id, next);
-    setCookbook({ ...cookbook, visibility: next });
-    if (next === 'unlisted') {
-      const url = `${window.location.origin}/s/${cookbook.shareId}`;
-      const ok = await copyLink(url);
+    try {
+      if (cookbook.visibility === 'unlisted') {
+        await updateCookbookVisibility(cookbook.id, 'private');
+        setCookbook({ ...cookbook, visibility: 'private' });
+        showMessage('Cookbook is private again.');
+        toast.message('Cookbook is private again.');
+        return;
+      }
+      const shared = await shareCookbook(cookbook);
+      setCookbook(shared);
+      const ok = await copyLink(`${window.location.origin}${cookbookSharePath(shared)}`);
       if (ok) toast.success('Link copied');
-    } else {
-      showMessage('Cookbook is private again.');
-      toast.message('Cookbook is private again.');
+    } catch (err) {
+      console.error('Failed to change sharing', err);
+      toast.error('Could not change sharing for this cookbook.');
     }
   };
 
   const handleCopyShareLink = async () => {
-    if (!shareUrl) return;
-    const ok = await copyLink(shareUrl);
-    if (ok) toast.success('Link copied');
+    if (!cookbook) return;
+    try {
+      // Cookbooks shared before share codes existed get one on first copy.
+      const shared = isShareCode(cookbook.shareId) ? cookbook : await shareCookbook(cookbook);
+      if (shared !== cookbook) setCookbook(shared);
+      const ok = await copyLink(`${window.location.origin}${cookbookSharePath(shared)}`);
+      if (ok) toast.success('Link copied');
+    } catch (err) {
+      console.error('Failed to copy share link', err);
+      toast.error('Could not create a share link for this cookbook.');
+    }
   };
 
   if (cookbookError) {

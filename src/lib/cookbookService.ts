@@ -11,12 +11,16 @@ import {
   onSnapshot,
   serverTimestamp,
   limit,
+  writeBatch,
+  FirestoreError,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { createShareId } from './utils';
-import { COLLECTIONS, cookbookDocPath } from './firestorePaths';
+import { createShareCode, isShareCode } from './shareLinks';
+import { COLLECTIONS, cookbookDocPath, shareDocPath } from './firestorePaths';
 import type { Cookbook, CookbookVisibility } from '@/types';
+
+const SHARE_CODE_ATTEMPTS = 3;
 
 function mapCookbook(id: string, data: Record<string, unknown>): Cookbook {
   return {
@@ -30,6 +34,10 @@ function mapCookbook(id: string, data: Record<string, unknown>): Cookbook {
     createdAt: data.createdAt as Cookbook['createdAt'],
     updatedAt: data.updatedAt as Cookbook['updatedAt'],
   };
+}
+
+function isPermissionDenied(err: unknown): boolean {
+  return err instanceof FirestoreError && err.code === 'permission-denied';
 }
 
 export function listenToUserCookbooks(
@@ -60,12 +68,11 @@ export async function ensureDefaultCookbook(ownerId: string, displayName?: strin
   }
 
   const title = displayName ? `${displayName}'s Cookbook` : 'My Cookbook';
-  const shareId = createShareId();
   const ref = await addDoc(collection(db, COLLECTIONS.cookbooks), {
     ownerId,
     title,
     visibility: 'private',
-    shareId,
+    shareId: '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -74,18 +81,17 @@ export async function ensureDefaultCookbook(ownerId: string, displayName?: strin
     ownerId,
     title,
     visibility: 'private',
-    shareId,
+    shareId: '',
   };
 }
 
 export async function createCookbook(ownerId: string, title: string): Promise<Cookbook> {
-  const shareId = createShareId();
   const trimmed = title.trim() || 'Untitled Cookbook';
   const ref = await addDoc(collection(db, COLLECTIONS.cookbooks), {
     ownerId,
     title: trimmed,
     visibility: 'private',
-    shareId,
+    shareId: '',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -94,7 +100,7 @@ export async function createCookbook(ownerId: string, title: string): Promise<Co
     ownerId,
     title: trimmed,
     visibility: 'private',
-    shareId,
+    shareId: '',
   };
 }
 
@@ -104,17 +110,59 @@ export async function getCookbookById(cookbookId: string): Promise<Cookbook | nu
   return mapCookbook(snap.id, snap.data() as Record<string, unknown>);
 }
 
-export async function getCookbookByShareId(shareId: string): Promise<Cookbook | null> {
-  const q = query(
-    collection(db, COLLECTIONS.cookbooks),
-    where('shareId', '==', shareId),
-    where('visibility', '==', 'unlisted'),
-    limit(1)
-  );
-  const snap = await getDocs(q);
-  if (snap.empty) return null;
-  const d = snap.docs[0];
-  return mapCookbook(d.id, d.data() as Record<string, unknown>);
+async function shareCodeBelongsTo(code: string, cookbookId: string): Promise<boolean> {
+  if (!isShareCode(code)) return false;
+  const snap = await getDoc(doc(db, ...shareDocPath(code)));
+  return snap.exists() && snap.data().cookbookId === cookbookId;
+}
+
+/** Returns null for unknown codes and for cookbooks that are no longer shared. */
+export async function getCookbookByShareCode(code: string): Promise<Cookbook | null> {
+  if (!isShareCode(code)) return null;
+  const share = await getDoc(doc(db, ...shareDocPath(code)));
+  if (!share.exists()) return null;
+  const cookbookId = String(share.data().cookbookId ?? '');
+  if (!cookbookId) return null;
+
+  try {
+    const book = await getCookbookById(cookbookId);
+    if (!book || book.visibility !== 'unlisted' || book.shareId !== code) return null;
+    return book;
+  } catch (err) {
+    // Private cookbooks are unreadable to everyone but the owner.
+    if (isPermissionDenied(err)) return null;
+    throw err;
+  }
+}
+
+/** Makes the cookbook unlisted, claiming a share code the first time it is shared. */
+export async function shareCookbook(cookbook: Cookbook): Promise<Cookbook> {
+  if (await shareCodeBelongsTo(cookbook.shareId, cookbook.id)) {
+    await updateCookbookVisibility(cookbook.id, 'unlisted');
+    return { ...cookbook, visibility: 'unlisted' };
+  }
+
+  for (let attempt = 1; ; attempt += 1) {
+    const code = createShareCode();
+    const batch = writeBatch(db);
+    batch.set(doc(db, ...shareDocPath(code)), {
+      cookbookId: cookbook.id,
+      ownerId: cookbook.ownerId,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(db, ...cookbookDocPath(cookbook.id)), {
+      shareId: code,
+      visibility: 'unlisted',
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      await batch.commit();
+      return { ...cookbook, shareId: code, visibility: 'unlisted' };
+    } catch (err) {
+      // A code already claimed by another cookbook is rejected by the rules as permission-denied.
+      if (!isPermissionDenied(err) || attempt >= SHARE_CODE_ATTEMPTS) throw err;
+    }
+  }
 }
 
 export async function updateCookbookVisibility(

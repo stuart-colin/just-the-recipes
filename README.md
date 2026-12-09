@@ -54,13 +54,13 @@ npm run backfill:search-text
 
 ## Sharing
 
-- In a cookbook you own, click **Share cookbook** to set visibility to `unlisted` and copy `/s/:shareId`.
-- Recipe links: `/s/:shareId/r/:slug` (cookbook must be unlisted).
+- In a cookbook you own, click **Share cookbook** to set visibility to `unlisted` and copy `/s/:cookbook-name/:code`.
+- Recipe links: `/s/:cookbook-name/:code/:recipe-slug` (cookbook must be unlisted).
+- The 7-character code is claimed in `shares/{code}` the first time a cookbook is shared and never changes. The name segment is cosmetic, so links keep working after a rename.
 - Visitors with the link can read only; they cannot edit.
-- Chat/link previews use the `shareOg` Cloud Function (`functions/`). Requires **Blaze** (pay-as-you-go; free usage is usually enough for a personal app):
+- Hosting rewrites `/s/**` to the `shareOg` Cloud Function (`functions/`), which serves the app's `index.html` with chat/link-preview tags. Requires **Blaze** (pay-as-you-go; free usage is usually enough for a personal app):
   1. Upgrade: https://console.firebase.google.com/project/just-the-recipes/usage/details
   2. `npm run deploy:functions`
-  3. Copy the `/s/**` rewrite from `firebase.hosting.og.json` into `firebase.json` (above the SPA catch-all) and redeploy hosting.
 
 ## Migrating legacy data
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { getCookbookByShareId } from '@/lib/cookbookService';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { getCookbookByShareCode } from '@/lib/cookbookService';
+import { cookbookSharePath, recipeSharePath, shareNameSegment } from '@/lib/shareLinks';
 import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { filterRecipes } from '@/lib/recipeSearch';
 import type { Cookbook } from '@/types';
@@ -13,7 +14,8 @@ import { ErrorState } from '@/components/states/ErrorState';
 import { Button } from '@/components/ui/button';
 
 export default function ShareCookbookPage() {
-  const { shareId = '' } = useParams();
+  const { name = '', code = '' } = useParams();
+  const navigate = useNavigate();
   const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -23,7 +25,7 @@ export default function ShareCookbookPage() {
     let cancelled = false;
     void (async () => {
       try {
-        const book = await getCookbookByShareId(shareId);
+        const book = await getCookbookByShareCode(code);
         if (!book) {
           throw new Error('This shared cookbook is unavailable or private.');
         }
@@ -37,7 +39,13 @@ export default function ShareCookbookPage() {
     return () => {
       cancelled = true;
     };
-  }, [shareId]);
+  }, [code]);
+
+  useEffect(() => {
+    if (cookbook && name !== shareNameSegment(cookbook.title)) {
+      navigate(cookbookSharePath(cookbook), { replace: true });
+    }
+  }, [cookbook, name, navigate]);
 
   const filtered = useMemo(() => filterRecipes(recipes, searchTerm), [recipes, searchTerm]);
 
@@ -78,7 +86,7 @@ export default function ShareCookbookPage() {
       {!loading && !error && filtered.length > 0 && (
         <RecipeList
           recipes={filtered}
-          recipeHref={(recipe) => `/s/${shareId}/r/${recipe.slug}`}
+          recipeHref={(recipe) => recipeSharePath(cookbook, recipe.slug)}
           showCookMeta={false}
         />
       )}

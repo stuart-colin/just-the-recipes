@@ -144,11 +144,11 @@ function sanitizeRecipePayload(input: RecipeInput): Record<string, unknown> {
     .filter((url): url is string => Boolean(url));
 
   const images = validated.images
-    ? {
+    ? definedFields({
         ...validated.images,
         main: sanitizeHttpUrl(validated.images.main ?? undefined),
         gallery,
-      }
+      })
     : undefined;
 
   return {

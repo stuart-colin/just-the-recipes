@@ -24,13 +24,6 @@ export function slugify(text: string): string {
     .replace(/-+$/, '');
 }
 
-export function createShareId(): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return crypto.randomUUID().replace(/-/g, '');
-  }
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-}
-
 export function isAllowedHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);

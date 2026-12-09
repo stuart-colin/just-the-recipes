@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { useCopyLink } from '@/hooks/useCopyLink';
 import { getCookbookById } from '@/lib/cookbookService';
 import { deleteRecipeFromCookbook, getRecipeBySlug, updateRecipeInCookbook } from '@/lib/recipeService';
+import { isShareCode, recipeSharePath } from '@/lib/shareLinks';
 import { recipeDisplayTitle } from '@/lib/utils';
 import type { Cookbook, Recipe, RecipeInput } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
@@ -89,11 +90,11 @@ export default function RecipePage() {
 
   const copyRecipeShareLink = async () => {
     if (!cookbook || !recipe) return;
-    if (cookbook.visibility !== 'unlisted') {
-      toast.message('Make the cookbook unlisted first to share recipe links.');
+    if (cookbook.visibility !== 'unlisted' || !isShareCode(cookbook.shareId)) {
+      toast.message('Share the cookbook (or copy its link) first to share recipe links.');
       return;
     }
-    const url = `${window.location.origin}/s/${cookbook.shareId}/r/${recipe.slug}`;
+    const url = `${window.location.origin}${recipeSharePath(cookbook, recipe.slug)}`;
     const ok = await copyLink(url);
     if (ok) toast.success('Link copied');
   };

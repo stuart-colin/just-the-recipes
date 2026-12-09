@@ -19,8 +19,8 @@ export default function App() {
         <Routes>
           <Route element={<AppLayout />}>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/s/:shareId" element={<ShareCookbookPage />} />
-            <Route path="/s/:shareId/r/:slug" element={<ShareRecipePage />} />
+            <Route path="/s/:name/:code" element={<ShareCookbookPage />} />
+            <Route path="/s/:name/:code/:slug" element={<ShareRecipePage />} />
             <Route
               path="/"
               element={

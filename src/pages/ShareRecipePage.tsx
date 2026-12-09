@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { getCookbookByShareId } from '@/lib/cookbookService';
+import { useNavigate, useParams } from 'react-router-dom';
+import { getCookbookByShareCode } from '@/lib/cookbookService';
 import { getRecipeBySlug } from '@/lib/recipeService';
-import type { Recipe } from '@/types';
+import { cookbookSharePath, recipeSharePath, shareNameSegment } from '@/lib/shareLinks';
+import type { Cookbook, Recipe } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
 import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
 import { ErrorState } from '@/components/states/ErrorState';
 
 export default function ShareRecipePage() {
-  const { shareId = '', slug = '' } = useParams();
+  const { name = '', code = '', slug = '' } = useParams();
+  const navigate = useNavigate();
+  const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -19,8 +22,9 @@ export default function ShareRecipePage() {
     void (async () => {
       setLoading(true);
       try {
-        const book = await getCookbookByShareId(shareId);
+        const book = await getCookbookByShareCode(code);
         if (!book) throw new Error('This shared cookbook is unavailable or private.');
+        if (!cancelled) setCookbook(book);
         const found = await getRecipeBySlug(book.id, slug);
         if (!found) throw new Error('Recipe not found.');
         if (!cancelled) setRecipe(found);
@@ -35,7 +39,15 @@ export default function ShareRecipePage() {
     return () => {
       cancelled = true;
     };
-  }, [shareId, slug]);
+  }, [code, slug]);
+
+  useEffect(() => {
+    if (cookbook && recipe && name !== shareNameSegment(cookbook.title)) {
+      navigate(recipeSharePath(cookbook, slug), { replace: true });
+    }
+  }, [cookbook, recipe, name, slug, navigate]);
+
+  const backTo = cookbook ? cookbookSharePath(cookbook) : `/s/${name}/${code}`;
 
   if (loading) {
     return <LoadingState label="Loading recipe…" />;
@@ -46,7 +58,7 @@ export default function ShareRecipePage() {
       <ErrorState
         title="Unavailable"
         message={error || 'Recipe not found.'}
-        backTo={`/s/${shareId}`}
+        backTo={backTo}
         backLabel="Shared cookbook"
       />
     );
@@ -54,7 +66,7 @@ export default function ShareRecipePage() {
 
   return (
     <div className="mt-6 space-y-6">
-      <PageHeader backTo={`/s/${shareId}`} backLabel="Shared cookbook" />
+      <PageHeader backTo={backTo} backLabel="Shared cookbook" />
       <RecipeDetail selectedRecipe={recipe} readOnly />
     </div>
   );

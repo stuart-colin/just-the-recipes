@@ -1,83 +1,50 @@
 /**
  * Cloud Functions for Just the Recipes.
- * shareOg: Hosting rewrites /s/** here. Browsers get the SPA shell; bots get OG HTML.
+ * shareOg: Hosting rewrites /s/** here. Everyone gets the app shell (index.html) with
+ *   the share's link-preview tags, so bots see the preview and browsers run the app.
  * importRecipeUrl: signed-in callable that returns schema.org JSON-LD from a public recipe page.
  */
 const { onRequest, onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { importRecipeFromUrl, ImportError } = require('./importRecipe');
+const {
+  parseSharePath,
+  cookbookShareUrl,
+  recipeShareUrl,
+  buildRecipeTitle,
+  buildRecipeDescription,
+  buildCookbookTitle,
+  buildCookbookDescription,
+  injectPreviewTags,
+  renderFallbackHtml,
+} = require('./shareOg');
 
 initializeApp();
 const db = getFirestore();
 
 const SITE_ORIGIN = 'https://just-the-recipes.web.app';
 const DEFAULT_IMAGE = `${SITE_ORIGIN}/favicon.svg`;
+const SHELL_URL = `${SITE_ORIGIN}/index.html`;
+const SHELL_CACHE_MS = 60 * 1000;
+const SHELL_FETCH_TIMEOUT_MS = 5000;
 
-const BOT_UA =
-  /bot|crawl|slurp|spider|facebookexternalhit|facebot|twitterbot|linkedinbot|slackbot|discordbot|whatsapp|telegram|preview|embedly|quora link preview|pinterest|redditbot|applebot|bingbot|yandex|duckduckbot|ia_archiver|skypeuripreview|vkshare|xing-contenttabreceiver/i;
+let shellCache = { html: null, fetchedAt: 0 };
 
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function parseSharePath(pathname) {
-  const parts = String(pathname || '')
-    .split('/')
-    .filter(Boolean);
-  // Expect: s/:shareId  OR  s/:shareId/r/:slug
-  if (parts[0] !== 's' || !parts[1]) return null;
-  return {
-    shareId: parts[1],
-    slug: parts[2] === 'r' && parts[3] ? parts[3] : null,
-  };
-}
-
-function joinParts(parts, sep = ' · ') {
-  return parts.filter(Boolean).join(sep);
-}
-
-function buildRecipeTitle(recipe, book) {
-  const recipeTitle = recipe.title || recipe.name || 'Shared recipe';
-  const bookTitle = book.title || 'Shared cookbook';
-  return `${recipeTitle} · ${bookTitle} | Just the Recipes`;
-}
-
-function buildRecipeDescription(recipe, book) {
-  const bits = [];
-  if (recipe.description) bits.push(String(recipe.description).trim());
-  if (recipe.author) bits.push(`By ${recipe.author}`);
-  if (recipe.total_time) bits.push(`${recipe.total_time} total`);
-  else {
-    if (recipe.prep_time) bits.push(`${recipe.prep_time} prep`);
-    if (recipe.cook_time) bits.push(`${recipe.cook_time} cook`);
+/**
+ * index.html is a static file, so Hosting serves it directly instead of
+ * rewriting back to this function. Cached briefly so a new deploy's asset
+ * hashes are picked up within a minute.
+ */
+async function loadAppShell() {
+  if (shellCache.html && Date.now() - shellCache.fetchedAt < SHELL_CACHE_MS) {
+    return shellCache.html;
   }
-  if (Array.isArray(recipe.categories) && recipe.categories.length) {
-    bits.push(recipe.categories.slice(0, 3).join(', '));
-  }
-  if (book.title) bits.push(`From ${book.title}`);
-  bits.push('Just the Recipes');
-
-  const text = joinParts(bits);
-  // Prefer ~80–160 chars when we have enough material; don't pad nonsense.
-  return text.length > 200 ? `${text.slice(0, 197).trim()}…` : text;
-}
-
-function buildCookbookTitle(book) {
-  return `${book.title || 'Shared cookbook'} | Just the Recipes`;
-}
-
-function buildCookbookDescription(book) {
-  const bits = [];
-  if (book.description) bits.push(String(book.description).trim());
-  bits.push('A shared cookbook on Just the Recipes — open the link to browse recipes.');
-  const text = joinParts(bits, ' ');
-  return text.length > 200 ? `${text.slice(0, 197).trim()}…` : text;
+  const res = await fetch(SHELL_URL, { signal: AbortSignal.timeout(SHELL_FETCH_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`App shell fetch failed: ${res.status}`);
+  const html = await res.text();
+  shellCache = { html, fetchedAt: Date.now() };
+  return html;
 }
 
 async function loadRecipeDoc(bookRef, slug) {
@@ -88,46 +55,48 @@ async function loadRecipeDoc(bookRef, slug) {
   return bySlug.docs[0].data();
 }
 
-async function loadShareMeta({ shareId, slug }) {
-  const books = await db
-    .collection('cookbooks')
-    .where('shareId', '==', shareId)
-    .where('visibility', '==', 'unlisted')
-    .limit(1)
-    .get();
+async function loadSharedCookbook(code) {
+  const share = await db.collection('shares').doc(code).get();
+  const cookbookId = share.exists ? share.get('cookbookId') : null;
+  if (!cookbookId) return null;
+  const bookSnap = await db.collection('cookbooks').doc(String(cookbookId)).get();
+  if (!bookSnap.exists) return null;
+  const book = bookSnap.data();
+  if (book.visibility !== 'unlisted' || book.shareId !== code) return null;
+  return { ref: bookSnap.ref, book };
+}
 
-  if (books.empty) {
+async function loadShareMeta({ code, slug }) {
+  const shared = await loadSharedCookbook(code);
+  if (!shared) {
     return {
       status: 404,
       title: 'Shared cookbook unavailable | Just the Recipes',
       description: 'This shared cookbook is private or no longer available on Just the Recipes.',
       image: DEFAULT_IMAGE,
-      url: `${SITE_ORIGIN}/s/${encodeURIComponent(shareId)}`,
+      url: SITE_ORIGIN,
     };
   }
 
-  const bookDoc = books.docs[0];
-  const book = bookDoc.data();
-  const cookbookUrl = `${SITE_ORIGIN}/s/${encodeURIComponent(shareId)}`;
-
+  const { ref, book } = shared;
   if (!slug) {
     return {
       status: 200,
       title: buildCookbookTitle(book),
       description: buildCookbookDescription(book),
       image: book.coverImage || DEFAULT_IMAGE,
-      url: cookbookUrl,
+      url: cookbookShareUrl(SITE_ORIGIN, book, code),
     };
   }
 
-  const recipe = await loadRecipeDoc(bookDoc.ref, slug);
+  const recipe = await loadRecipeDoc(ref, slug);
   if (!recipe) {
     return {
       status: 404,
       title: 'Recipe unavailable | Just the Recipes',
       description: `Could not find that recipe in ${book.title || 'this cookbook'}.`,
       image: DEFAULT_IMAGE,
-      url: `${cookbookUrl}/r/${encodeURIComponent(slug)}`,
+      url: cookbookShareUrl(SITE_ORIGIN, book, code),
     };
   }
 
@@ -136,47 +105,8 @@ async function loadShareMeta({ shareId, slug }) {
     title: buildRecipeTitle(recipe, book),
     description: buildRecipeDescription(recipe, book),
     image: recipe.images?.main || book.coverImage || DEFAULT_IMAGE,
-    url: `${cookbookUrl}/r/${encodeURIComponent(slug)}`,
+    url: recipeShareUrl(SITE_ORIGIN, book, code, slug),
   };
-}
-
-function renderOgHtml(meta, isBot) {
-  const title = escapeHtml(meta.title);
-  const description = escapeHtml(meta.description);
-  const image = escapeHtml(meta.image);
-  const url = escapeHtml(meta.url);
-
-  // For real browsers: embed a JS redirect so React Router takes over.
-  // Bots don't execute JS so they read the OG tags instead.
-  const browserRedirect = isBot
-    ? ''
-    : `<script>window.location.replace(${JSON.stringify(meta.url)});</script>`;
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>${title}</title>
-  <meta name="description" content="${description}" />
-  <link rel="canonical" href="${url}" />
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Just the Recipes" />
-  <meta property="og:title" content="${title}" />
-  <meta property="og:description" content="${description}" />
-  <meta property="og:url" content="${url}" />
-  <meta property="og:image" content="${image}" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="${title}" />
-  <meta name="twitter:description" content="${description}" />
-  <meta name="twitter:image" content="${image}" />
-  ${browserRedirect}
-</head>
-<body>
-  <p>${title}</p>
-  <p>${description}</p>
-  <p><a href="${url}">Open in Just the Recipes</a></p>
-</body>
-</html>`;
 }
 
 const IMPORT_ERROR_STATUS = {
@@ -223,35 +153,45 @@ exports.shareOg = onRequest(
     region: 'us-central1',
     cors: false,
     invoker: 'public',
+    maxInstances: 10,
   },
   async (req, res) => {
-    const ua = req.get('user-agent') || '';
-    const isBot = BOT_UA.test(ua);
-
     const parsed = parseSharePath(req.path);
-    if (!parsed) {
-      res.status(404).type('html').send(renderOgHtml({
-        title: 'Not found',
-        description: 'Missing share link.',
-        image: DEFAULT_IMAGE,
-        url: SITE_ORIGIN,
-      }, isBot));
-      return;
-    }
-
+    let meta;
     try {
-      const meta = await loadShareMeta(parsed);
-      // Bots get a longer cache; browsers get short cache (they JS-redirect instantly anyway)
-      res.set('Cache-Control', isBot ? 'public, max-age=300' : 'public, max-age=10');
-      res.status(meta.status).type('html').send(renderOgHtml(meta, isBot));
+      meta = parsed
+        ? await loadShareMeta(parsed)
+        : {
+            status: 404,
+            title: 'Not found | Just the Recipes',
+            description: 'That share link is not valid.',
+            image: DEFAULT_IMAGE,
+            url: SITE_ORIGIN,
+          };
     } catch (err) {
-      console.error('shareOg failed', err);
-      res.status(500).type('html').send(renderOgHtml({
+      console.error('shareOg lookup failed', err);
+      meta = {
+        status: 500,
         title: 'Just the Recipes',
         description: 'Something went wrong loading this shared link.',
         image: DEFAULT_IMAGE,
         url: SITE_ORIGIN,
-      }, isBot));
+      };
     }
+
+    let html;
+    try {
+      html = injectPreviewTags(await loadAppShell(), meta);
+      const cacheControl = {
+        200: 'public, max-age=60, s-maxage=300',
+        404: 'public, max-age=60',
+      };
+      res.set('Cache-Control', cacheControl[meta.status] || 'no-store');
+    } catch (err) {
+      console.error('shareOg app shell unavailable', err);
+      html = renderFallbackHtml(meta, SITE_ORIGIN);
+      res.set('Cache-Control', 'no-store');
+    }
+    res.status(meta.status).type('html').send(html);
   }
 );

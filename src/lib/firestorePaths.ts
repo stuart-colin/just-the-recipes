@@ -5,6 +5,7 @@ export const COLLECTIONS = {
   recipes: 'recipes',
   toMake: 'toMake',
   cooks: 'cooks',
+  shares: 'shares',
 } as const;
 
 export function cookbookDocPath(cookbookId: string): [string, string] {
@@ -47,6 +48,11 @@ export function cookDocPath(
     COLLECTIONS.cooks,
     cookId,
   ];
+}
+
+/** shares/{code} maps a public share code to its cookbook. */
+export function shareDocPath(code: string): [string, string] {
+  return [COLLECTIONS.shares, code];
 }
 
 export function userDocPath(uid: string): [string, string] {
