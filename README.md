@@ -64,24 +64,19 @@ npm run backfill:search-text
 
 ## Feedback
 
-Every page has a **Feedback** link (including share links and the login page). People can send a bug, an idea, or a note that something was confusing. The crash screen includes **Report this**, which files a bug with the error already attached.
+Every page has a **Feedback** button on the account row (including share links and the login page). Signed in, it sits between your name and Sign out. People can send a bug, an idea, or a note that something was confusing. The crash screen includes **Report this**, which files a bug with the error already attached.
 
 Reports are stored in the `feedback` collection by the `submitFeedback` function. The browser cannot read or write that collection. Each report also emails you when Resend is configured. The message is saved either way, so a mail failure still leaves the report in Firestore.
 
-Before `npm run deploy:functions`, create the secret and the two addresses. The secret has to exist or that deploy stops:
+Email waits on `functions/.env` (gitignored). Use a verified Resend sender:
 
 ```bash
-firebase functions:secrets:set RESEND_API_KEY
-```
-
-Create `functions/.env` (gitignored) with a verified Resend sender and the inbox that should receive reports:
-
-```bash
+RESEND_API_KEY=re_...
 FEEDBACK_TO_EMAIL=you@example.com
 FEEDBACK_FROM_EMAIL="Just the Recipes <feedback@your-domain>"
 ```
 
-Until all three are set, the function stores the report and logs that email was skipped. Five reports per account (or per signed-out address) are accepted each hour.
+Redeploy functions after adding that file. Until then, the function stores the report and skips the email. Five reports per account (or per signed-out address) are accepted each hour.
 
 ## Migrating legacy data
 

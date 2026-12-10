@@ -5,7 +5,7 @@
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { defineSecret, defineString } = require('firebase-functions/params');
+const { defineString } = require('firebase-functions/params');
 const {
   FeedbackError,
   normalizeFeedbackInput,
@@ -17,7 +17,6 @@ const {
   feedbackConfigured,
 } = require('./feedbackReport');
 
-const resendApiKey = defineSecret('RESEND_API_KEY');
 const feedbackToEmail = defineString('FEEDBACK_TO_EMAIL', { default: '' });
 const feedbackFromEmail = defineString('FEEDBACK_FROM_EMAIL', { default: '' });
 
@@ -73,13 +72,7 @@ async function sendFeedbackEmail({ apiKey, from, to, subject, text }) {
 }
 
 async function maybeEmailFeedback(report, id) {
-  let apiKey = '';
-  try {
-    apiKey = resendApiKey.value();
-  } catch (err) {
-    console.warn('feedback email skipped: RESEND_API_KEY is not available', err);
-    return false;
-  }
+  const apiKey = process.env.RESEND_API_KEY || '';
   const to = feedbackToEmail.value();
   const from = feedbackFromEmail.value();
   if (!feedbackConfigured({ apiKey, to, from })) {
@@ -104,7 +97,6 @@ const submitFeedback = onCall(
     enforceAppCheck: true,
     timeoutSeconds: 30,
     memory: '256MiB',
-    secrets: [resendApiKey],
   },
   async (request) => {
     let input;
