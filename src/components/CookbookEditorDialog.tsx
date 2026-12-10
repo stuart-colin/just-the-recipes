@@ -1,5 +1,7 @@
 import { FormEvent, useRef, useState, type MutableRefObject } from 'react';
+import { CircleOff } from 'lucide-react';
 import { COOKBOOK_DESCRIPTION_MAX, COOKBOOK_TITLE_MAX } from '@/lib/cookbookDraft';
+import { COOKBOOK_ICONS, cookbookIconName } from '@/lib/cookbookIcons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -15,12 +17,15 @@ import {
 export interface CookbookEditorValues {
   title: string;
   description: string;
+  /** Lucide icon name, or null when the cookbook has no icon. */
+  icon: string | null;
 }
 
 interface CookbookEditorFormProps {
   mode: 'create' | 'edit';
   initialTitle?: string;
   initialDescription?: string;
+  initialIcon?: string;
   idPrefix?: string;
   /** Skip the dialog title when the form sits inside another dialog. */
   embedded?: boolean;
@@ -33,6 +38,7 @@ export function CookbookEditorForm({
   mode,
   initialTitle = '',
   initialDescription = '',
+  initialIcon,
   idPrefix = 'cookbook',
   embedded = false,
   savingRef,
@@ -41,6 +47,7 @@ export function CookbookEditorForm({
 }: CookbookEditorFormProps) {
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
+  const [icon, setIcon] = useState<string | null>(cookbookIconName(initialIcon) ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const localSaving = useRef(false);
@@ -53,7 +60,7 @@ export function CookbookEditorForm({
     setBusy(true);
     setError(null);
     try {
-      await onSubmit({ title, description });
+      await onSubmit({ title, description, icon });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save cookbook.');
     } finally {
@@ -84,6 +91,42 @@ export function CookbookEditorForm({
           autoFocus
           disabled={busy}
         />
+      </div>
+      <div className="space-y-2">
+        <Label id={`${idPrefix}-icon-label`}>Icon</Label>
+        <div
+          role="group"
+          aria-labelledby={`${idPrefix}-icon-label`}
+          className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto"
+        >
+          <Button
+            type="button"
+            variant={icon ? 'outline' : 'default'}
+            size="icon-sm"
+            aria-pressed={!icon}
+            aria-label="No icon"
+            title="No icon"
+            disabled={busy}
+            onClick={() => setIcon(null)}
+          >
+            <CircleOff />
+          </Button>
+          {COOKBOOK_ICONS.map(({ name, label, Icon }) => (
+            <Button
+              key={name}
+              type="button"
+              variant={icon === name ? 'default' : 'outline'}
+              size="icon-sm"
+              aria-pressed={icon === name}
+              aria-label={label}
+              title={label}
+              disabled={busy}
+              onClick={() => setIcon(name)}
+            >
+              <Icon />
+            </Button>
+          ))}
+        </div>
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${idPrefix}-description`}>Description</Label>
@@ -119,6 +162,7 @@ interface CookbookEditorDialogProps {
   mode: 'create' | 'edit';
   initialTitle?: string;
   initialDescription?: string;
+  initialIcon?: string;
   onSubmit: (values: CookbookEditorValues) => Promise<void>;
 }
 
@@ -128,6 +172,7 @@ export function CookbookEditorDialog({
   mode,
   initialTitle = '',
   initialDescription = '',
+  initialIcon,
   onSubmit,
 }: CookbookEditorDialogProps) {
   const saving = useRef(false);
@@ -152,6 +197,7 @@ export function CookbookEditorDialog({
           mode={mode}
           initialTitle={initialTitle}
           initialDescription={initialDescription}
+          initialIcon={initialIcon}
           savingRef={saving}
           onCancel={requestClose}
           onSubmit={async (values) => {

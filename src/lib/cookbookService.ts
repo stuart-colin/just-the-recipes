@@ -20,6 +20,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { normalizeCookbookDraft } from './cookbookDraft';
+import { cookbookIconName } from './cookbookIcons';
 import { createShareCode, isShareCode } from './shareLinks';
 import { COLLECTIONS, cookbookDocPath, shareDocPath, userDocPath } from './firestorePaths';
 import { releaseCookbookRecipes } from './recipeService';
@@ -36,6 +37,7 @@ function mapCookbook(id: string, data: Record<string, unknown>): Cookbook {
       typeof data.description === 'string' && data.description.trim()
         ? data.description.trim()
         : undefined,
+    icon: cookbookIconName(typeof data.icon === 'string' ? data.icon : undefined),
     coverImage: data.coverImage ? String(data.coverImage) : undefined,
     visibility: (data.visibility as CookbookVisibility) || 'private',
     shareId: String(data.shareId ?? ''),
@@ -108,13 +110,16 @@ export async function ensureDefaultCookbook(ownerId: string, displayName?: strin
 export async function createCookbook(
   ownerId: string,
   title: string,
-  description?: string
+  description?: string,
+  icon?: string | null
 ): Promise<Cookbook> {
   const draft = normalizeCookbookDraft({ title, description });
+  const storedIcon = cookbookIconName(icon);
   const ref = await addDoc(collection(db, COLLECTIONS.cookbooks), {
     ownerId,
     title: draft.title,
     ...(draft.description ? { description: draft.description } : {}),
+    ...(storedIcon ? { icon: storedIcon } : {}),
     visibility: 'private',
     shareId: '',
     createdAt: serverTimestamp(),
@@ -125,6 +130,7 @@ export async function createCookbook(
     ownerId,
     title: draft.title,
     description: draft.description,
+    icon: storedIcon,
     visibility: 'private',
     shareId: '',
   };
@@ -193,15 +199,17 @@ export async function shareCookbook(cookbook: Cookbook): Promise<Cookbook> {
 
 export async function updateCookbookDetails(
   cookbookId: string,
-  input: { title: string; description?: string }
-): Promise<{ title: string; description?: string }> {
+  input: { title: string; description?: string; icon?: string | null }
+): Promise<{ title: string; description?: string; icon?: string }> {
   const draft = normalizeCookbookDraft(input);
+  const storedIcon = input.icon === undefined ? undefined : cookbookIconName(input.icon);
   await updateDoc(doc(db, ...cookbookDocPath(cookbookId)), {
     title: draft.title,
     description: draft.description ?? deleteField(),
+    ...(input.icon !== undefined ? { icon: storedIcon ?? deleteField() } : {}),
     updatedAt: serverTimestamp(),
   });
-  return draft;
+  return { ...draft, icon: storedIcon };
 }
 
 /** Removes the cookbook. Exclusive recipes move, or are deleted when `deleteExclusive` is set. */

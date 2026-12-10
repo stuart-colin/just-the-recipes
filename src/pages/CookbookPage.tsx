@@ -7,6 +7,7 @@ import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { useToMakeListener } from '@/hooks/useToMakeListener';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
 import { createCookbook, getCookbookById, updateCookbookDetails } from '@/lib/cookbookService';
+import { CookbookIcon } from '@/components/CookbookIcon';
 import { CookbookShareActions } from '@/components/CookbookShareActions';
 import { recipeCookbookIds } from '@/lib/recipeMembership';
 import {
@@ -197,8 +198,10 @@ export default function CookbookPage() {
     <div className="mt-6 space-y-6">
       <PageHeader
         title={
-          <div className="min-w-0">
-            <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-start gap-3">
+            <CookbookIcon name={cookbook.icon} className="text-2xl" />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1">
               <h2 className="text-2xl font-semibold">{cookbook.title}</h2>
               <Button
                 type="button"
@@ -220,21 +223,17 @@ export default function CookbookPage() {
               >
                 <Trash2 />
               </Button>
+              </div>
+              {cookbook.description && (
+                <p className="mt-1 text-base font-normal whitespace-pre-wrap text-muted-foreground">
+                  {cookbook.description}
+                </p>
+              )}
             </div>
-            {cookbook.description && (
-              <p className="mt-1 text-base font-normal whitespace-pre-wrap text-muted-foreground">
-                {cookbook.description}
-              </p>
-            )}
           </div>
         }
         backTo="/"
         backLabel="All cookbooks"
-        subtitle={
-          cookbook.visibility === 'unlisted'
-            ? 'Unlisted — anyone with the link can view'
-            : 'Private'
-        }
       />
 
       <div className="flex flex-col gap-3 w-full max-w-3xl mx-auto">
@@ -408,9 +407,9 @@ export default function CookbookPage() {
         otherCookbooks={cookbooks}
         open={deletingCookbook}
         onOpenChange={setDeletingCookbook}
-        onCreate={async ({ title, description }) => {
+        onCreate={async ({ title, description, icon }) => {
           if (!user) throw new Error('Sign in to create a cookbook.');
-          return createCookbook(user.uid, title, description);
+          return createCookbook(user.uid, title, description, icon);
         }}
         onDeleted={() => navigate('/')}
       />
@@ -420,10 +419,11 @@ export default function CookbookPage() {
         mode="edit"
         initialTitle={cookbook.title}
         initialDescription={cookbook.description ?? ''}
+        initialIcon={cookbook.icon}
         onOpenChange={setEditingDetails}
-        onSubmit={async ({ title, description }) => {
-          const updated = await updateCookbookDetails(cookbook.id, { title, description });
-          setCookbook({ ...cookbook, title: updated.title, description: updated.description });
+        onSubmit={async ({ title, description, icon }) => {
+          const updated = await updateCookbookDetails(cookbook.id, { title, description, icon });
+          setCookbook({ ...cookbook, title: updated.title, description: updated.description, icon: updated.icon });
         }}
       />
 
@@ -439,9 +439,9 @@ export default function CookbookPage() {
         cookbooks={cookbooks.filter((book) => book.id !== cookbook.id)}
         busy={placing}
         onSelect={(id, title) => handlePlace(id, title)}
-        onCreate={async ({ title, description }) => {
+        onCreate={async ({ title, description, icon }) => {
           if (!user) throw new Error('Sign in to create a cookbook.');
-          return createCookbook(user.uid, title, description);
+          return createCookbook(user.uid, title, description, icon);
         }}
       />
     </div>

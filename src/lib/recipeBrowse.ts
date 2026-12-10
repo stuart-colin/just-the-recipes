@@ -20,7 +20,7 @@ export type RecipeFilterKey =
   | 'neverCooked'
   | 'cooked'
   | 'stale90'
-  | 'madeThisMonth';
+  | 'fresh30';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -46,9 +46,9 @@ function matchesFilter(recipe: RecipeSummary, filter: RecipeFilterKey, now: Date
     case 'stale90':
       if (!last || times === 0) return false;
       return now.getTime() - last.getTime() >= 90 * DAY_MS;
-    case 'madeThisMonth': {
+    case 'fresh30': {
       if (!last) return false;
-      return last.getFullYear() === now.getFullYear() && last.getMonth() === now.getMonth();
+      return now.getTime() - last.getTime() <= 30 * DAY_MS;
     }
     default:
       return true;
@@ -109,10 +109,10 @@ export const RECIPE_SORT_OPTIONS: { value: RecipeSortKey; label: string }[] = [
   { value: 'recentlyAdded', label: 'Recently added' },
 ];
 
-export const RECIPE_FILTER_OPTIONS: { value: RecipeFilterKey; label: string }[] = [
-  { value: 'topShelf', label: 'Top Shelf' },
-  { value: 'stale90', label: 'Stale' },
-  { value: 'madeThisMonth', label: 'Fresh' },
-  { value: 'neverCooked', label: 'Never cooked' },
-  { value: 'cooked', label: 'Cooked' },
+export const RECIPE_FILTER_OPTIONS: { value: RecipeFilterKey; label: string; title: string }[] = [
+  { value: 'topShelf', label: 'Top Shelf', title: 'Your absolute favorites' },
+  { value: 'stale90', label: 'Stale', title: "Haven't made in more than 90 days" },
+  { value: 'fresh30', label: 'Fresh', title: 'Made in the past 30 days' },
+  { value: 'neverCooked', label: 'Never cooked', title: 'Never cooked' },
+  { value: 'cooked', label: 'Cooked', title: 'Cooked' },
 ];

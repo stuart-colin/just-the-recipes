@@ -14,6 +14,8 @@ export interface Cookbook {
   ownerId: string;
   title: string;
   description?: string;
+  /** Lucide icon name from the cookbook picker. */
+  icon?: string;
   coverImage?: string;
   visibility: CookbookVisibility;
   shareId: string;

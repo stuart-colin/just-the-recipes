@@ -46,6 +46,27 @@ describe('applyRecipeFilters', () => {
     expect(applyRecipeFilters(recipes, ['stale90'], now).map((r) => r.id)).toEqual(['2']);
   });
 
+  it('filters fresh (cooked in the past 30 days)', () => {
+    const withEdges: RecipeSummary[] = [
+      ...recipes,
+      recipe({
+        id: '4',
+        title: 'Edge',
+        slug: 'edge',
+        timesCooked: 1,
+        lastCookedAt: new Date('2026-05-16T12:00:00'),
+      }),
+      recipe({
+        id: '5',
+        title: 'Older',
+        slug: 'older',
+        timesCooked: 1,
+        lastCookedAt: new Date('2026-05-15T12:00:00'),
+      }),
+    ];
+    expect(applyRecipeFilters(withEdges, ['fresh30'], now).map((r) => r.id)).toEqual(['1', '4']);
+  });
+
   it('combines filters', () => {
     expect(applyRecipeFilters(recipes, ['topShelf', 'stale90'], now).map((r) => r.id)).toEqual(['2']);
   });

@@ -20,7 +20,7 @@ import {
 import { cn } from '@/lib/utils';
 
 const FILTER_ROWS: RecipeFilterKey[][] = [
-  ['topShelf', 'stale90', 'madeThisMonth'],
+  ['topShelf', 'stale90', 'fresh30'],
   ['neverCooked', 'cooked'],
 ];
 
@@ -113,6 +113,7 @@ export default function RecipeBrowseMenu({
                     type="button"
                     onClick={() => onToggleFilter(option.value)}
                     className="rounded-sm"
+                    title={option.title}
                     aria-pressed={active}
                   >
                     <Badge variant={active ? 'default' : 'outline'}>{option.label}</Badge>

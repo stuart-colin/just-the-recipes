@@ -290,9 +290,9 @@ export default function RecipePage() {
         currentCookbookId={cookbookId}
         loading={cookbooksLoading}
         onSave={handleMembership}
-        onCreate={async ({ title, description }) => {
+        onCreate={async ({ title, description, icon }) => {
           if (!user) throw new Error('Sign in to create a cookbook.');
-          return createCookbook(user.uid, title, description);
+          return createCookbook(user.uid, title, description, icon);
         }}
       />
     </div>

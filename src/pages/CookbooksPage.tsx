@@ -8,12 +8,13 @@ import { createCookbook, updateCookbookDetails } from '@/lib/cookbookService';
 import { CookbookDeleteDialog } from '@/components/CookbookDeleteDialog';
 import { CookbookEditorDialog } from '@/components/CookbookEditorDialog';
 import { CookbookShareActions } from '@/components/CookbookShareActions';
+import { CookbookIcon } from '@/components/CookbookIcon';
 import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
 import { EmptyState } from '@/components/states/EmptyState';
 import { InlineError } from '@/components/states/ErrorState';
 import { Button } from '@/components/ui/button';
-import { Card, CardDescription, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription } from '@/components/ui/card';
 import type { Cookbook } from '@/types';
 
 function recipeCountLabel(count: number): string {
@@ -65,15 +66,20 @@ export default function CookbooksPage() {
                 to={`/book/${book.id}`}
                 className="block min-w-0 flex-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <CardTitle as="h3">{book.title}</CardTitle>
-                {book.description && (
-                  <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">
-                    {book.description}
-                  </p>
-                )}
-                <CardDescription className={book.description ? 'mt-1' : undefined}>
-                  {countsLoading ? '…' : recipeCountLabel(counts[book.id] ?? 0)}
-                </CardDescription>
+                <div className="flex items-start gap-3">
+                  <CookbookIcon name={book.icon} className="text-xl" />
+                  <div className="min-w-0">
+                    <h3 className="text-xl font-semibold">{book.title}</h3>
+                    {book.description && (
+                      <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm font-normal text-muted-foreground">
+                        {book.description}
+                      </p>
+                    )}
+                    <CardDescription className={book.description ? 'mt-1' : undefined}>
+                      {countsLoading ? '…' : recipeCountLabel(counts[book.id] ?? 0)}
+                    </CardDescription>
+                  </div>
+                </div>
               </Link>
               <div className="flex shrink-0 gap-2">
                 <Button
@@ -115,18 +121,19 @@ export default function CookbooksPage() {
         mode={editing ? 'edit' : 'create'}
         initialTitle={editing?.title ?? ''}
         initialDescription={editing?.description ?? ''}
+        initialIcon={editing?.icon}
         onOpenChange={(open) => {
           if (open) return;
           setCreating(false);
           setEditing(null);
         }}
-        onSubmit={async ({ title, description }) => {
+        onSubmit={async ({ title, description, icon }) => {
           if (!user) throw new Error('Sign in to save this cookbook.');
           if (editing) {
-            await updateCookbookDetails(editing.id, { title, description });
+            await updateCookbookDetails(editing.id, { title, description, icon });
             return;
           }
-          await createCookbook(user.uid, title, description);
+          await createCookbook(user.uid, title, description, icon);
         }}
       />
 
@@ -138,9 +145,9 @@ export default function CookbooksPage() {
         onOpenChange={(open) => {
           if (!open) setDeleting(null);
         }}
-        onCreate={async ({ title, description }) => {
+        onCreate={async ({ title, description, icon }) => {
           if (!user) throw new Error('Sign in to create a cookbook.');
-          return createCookbook(user.uid, title, description);
+          return createCookbook(user.uid, title, description, icon);
         }}
         onDeleted={() => setDeleting(null)}
       />

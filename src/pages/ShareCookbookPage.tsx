@@ -12,6 +12,7 @@ import { LoadingState } from '@/components/states/LoadingState';
 import { EmptyState } from '@/components/states/EmptyState';
 import { ErrorState } from '@/components/states/ErrorState';
 import { Button } from '@/components/ui/button';
+import { CookbookIcon } from '@/components/CookbookIcon';
 
 export default function ShareCookbookPage() {
   const { name = '', code = '' } = useParams();
@@ -72,7 +73,12 @@ export default function ShareCookbookPage() {
       <PageHeader
         centered
         eyebrow="Shared cookbook"
-        title={cookbook.title}
+        title={
+          <h2 className="flex items-center justify-center gap-2 text-2xl font-semibold">
+            <CookbookIcon name={cookbook.icon} />
+            {cookbook.title}
+          </h2>
+        }
         subtitle={
           cookbook.description ? (
             <span className="whitespace-pre-wrap">{cookbook.description}</span>

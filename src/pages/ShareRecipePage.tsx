@@ -143,9 +143,9 @@ export default function ShareRecipePage() {
           currentCookbookId={cookbook.id}
           loading={cookbooksLoading}
           onSave={handleMembership}
-          onCreate={async ({ title, description }) => {
+          onCreate={async ({ title, description, icon }) => {
             if (!user) throw new Error('Sign in to create a cookbook.');
-            return createCookbook(user.uid, title, description);
+            return createCookbook(user.uid, title, description, icon);
           }}
         />
       )}
@@ -159,9 +159,9 @@ export default function ShareRecipePage() {
           loading={cookbooksLoading}
           busy={saving}
           onSelect={(id, title) => handleSave(id, title)}
-          onCreate={async ({ title, description }) => {
+          onCreate={async ({ title, description, icon }) => {
             if (!user) throw new Error('Sign in to create a cookbook.');
-            return createCookbook(user.uid, title, description);
+            return createCookbook(user.uid, title, description, icon);
           }}
         />
       )}
