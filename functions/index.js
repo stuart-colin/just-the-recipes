@@ -127,6 +127,7 @@ const IMPORT_ERROR_STATUS = {
   'invalid-url': 'invalid-argument',
   'blocked-host': 'invalid-argument',
   'fetch-failed': 'unavailable',
+  'import-blocked': 'failed-precondition',
   'no-jsonld': 'not-found',
 };
 
@@ -154,6 +155,7 @@ exports.importRecipeUrl = onCall(
       };
     } catch (err) {
       if (err instanceof ImportError) {
+        if (err.detail) console.error('importRecipeUrl', err.code, err.detail);
         throw new HttpsError(IMPORT_ERROR_STATUS[err.code] || 'internal', err.code);
       }
       console.error('importRecipeUrl failed', err);

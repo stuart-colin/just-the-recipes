@@ -1,5 +1,7 @@
 import { createRequire } from 'node:module';
+import { EventEmitter } from 'node:events';
 import dns from 'node:dns';
+import https from 'node:https';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readImportPayload } from './importRecipePayload';
 
@@ -11,7 +13,12 @@ const { importRecipeFromUrl, pinnedLookup } = require('../../functions/importRec
       request?: (
         href: string,
         records: Array<{ address: string; family: number }>
-      ) => Promise<{ status: number; location?: string; body: string }>;
+      ) => Promise<{
+        status: number;
+        location?: string;
+        body: string;
+        headers?: Record<string, string>;
+      }>;
     }
   ) => Promise<{ blocks: unknown[]; finalUrl: string }>;
   pinnedLookup: (
@@ -70,6 +77,26 @@ describe('pinnedLookup', () => {
       all = [err, list];
     });
     expect(all).toEqual([null, records]);
+  });
+
+  it('dials IPv4 when DNS lists IPv6 first', () => {
+    const records = [
+      { address: '2606:4700:7::1d8', family: 6 },
+      { address: '172.66.1.220', family: 4 },
+    ];
+    const lookup = pinnedLookup(records);
+
+    let single: unknown[] = [];
+    lookup('www.seriouseats.com', {}, (err, address, family) => {
+      single = [err, address, family];
+    });
+    expect(single).toEqual([null, '172.66.1.220', 4]);
+
+    let all: unknown[] = [];
+    lookup('www.seriouseats.com', { all: true }, (err, list) => {
+      all = [err, list];
+    });
+    expect(all).toEqual([null, [{ address: '172.66.1.220', family: 4 }]]);
   });
 });
 
@@ -138,6 +165,78 @@ describe('importRecipeFromUrl', () => {
       code: 'blocked-host',
     });
     expect(seen).toEqual(['https://example.com/jump']);
+  });
+
+  it('opens https imports with a browser-like TLS handshake', async () => {
+    mockLookup({});
+    const seen: Array<Record<string, unknown>> = [];
+    vi.spyOn(https, 'request').mockImplementation(((...args: unknown[]) => {
+      const options = args[1] as Record<string, unknown>;
+      const callback = args[2] as (res: EventEmitter) => void;
+      seen.push(options);
+      const res = new EventEmitter() as EventEmitter & {
+        statusCode: number;
+        headers: Record<string, string>;
+        resume: () => void;
+      };
+      res.statusCode = 200;
+      res.headers = {};
+      res.resume = () => {};
+      const req = new EventEmitter() as EventEmitter & { destroy: () => void; end: () => void };
+      req.destroy = () => {};
+      req.end = () => {
+        callback(res);
+        queueMicrotask(() => {
+          res.emit(
+            'data',
+            Buffer.from('<script type="application/ld+json">{"@type":"Recipe","name":"Soup"}</script>')
+          );
+          res.emit('end');
+        });
+      };
+      return req;
+    }) as typeof https.request);
+
+    const result = await importRecipeFromUrl('https://example.com/soup');
+
+    expect(result.blocks).toEqual([{ '@type': 'Recipe', name: 'Soup' }]);
+    expect(String(seen[0]?.ciphers).startsWith('TLS_AES_128_GCM_SHA256')).toBe(true);
+    expect(seen[0]?.ecdhCurve).toBe('X25519:prime256v1:secp384r1');
+    expect(String(seen[0]?.sigalgs)).toContain('ecdsa_secp256r1_sha256');
+  });
+
+  it('reports a site that refuses the fetch', async () => {
+    mockLookup({});
+
+    await expect(
+      importRecipeFromUrl('https://www.thekitchn.com/blt-dip', {
+        request: async () => ({ status: 403, body: '' }),
+      })
+    ).rejects.toMatchObject({ code: 'import-blocked' });
+  });
+
+  it('reports a challenge page as a blocked import', async () => {
+    mockLookup({});
+
+    await expect(
+      importRecipeFromUrl('https://www.seriouseats.com/pickled-daikon', {
+        request: async () => ({
+          status: 503,
+          headers: { 'cf-mitigated': 'challenge' },
+          body: '',
+        }),
+      })
+    ).rejects.toMatchObject({ code: 'import-blocked' });
+  });
+
+  it('reports other HTTP failures as a failed fetch', async () => {
+    mockLookup({});
+
+    await expect(
+      importRecipeFromUrl('https://example.com/soup', {
+        request: async () => ({ status: 500, body: '' }),
+      })
+    ).rejects.toMatchObject({ code: 'fetch-failed' });
   });
 
   it('reports a page with no JSON-LD', async () => {

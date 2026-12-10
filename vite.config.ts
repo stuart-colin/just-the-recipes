@@ -2,9 +2,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { importRecipeDevPlugin } from './vite.importRecipe';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), importRecipeDevPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

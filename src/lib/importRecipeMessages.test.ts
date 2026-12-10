@@ -15,4 +15,12 @@ describe('importRecipeMessages', () => {
     expect(messageForImportCode('unknown')).not.toMatch(/JSON upload/);
     expect(messageForImportCode('unknown', { jsonUpload: true })).toMatch(/JSON upload/);
   });
+
+  it('points a blocked import at manual entry', () => {
+    expect(messageForImportCode('import-blocked')).toBe(
+      'Import is blocked on this domain, please enter manually.'
+    );
+    expect(messageForImportCode('import-blocked', { jsonUpload: true })).not.toMatch(/JSON/);
+    expect(importCodeFromError(new Error('import-blocked'))).toBe('import-blocked');
+  });
 });

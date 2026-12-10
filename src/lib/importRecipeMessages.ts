@@ -2,6 +2,7 @@ const IMPORT_CODES = [
   'invalid-url',
   'blocked-host',
   'fetch-failed',
+  'import-blocked',
   'no-jsonld',
   'no-recipe',
   'auth-required',
@@ -30,6 +31,8 @@ export function messageForImportCode(code: string, options?: { jsonUpload?: bool
       return 'Sign in again to import a recipe.';
     case 'fetch-failed':
       return `That page didn't respond.${jsonHint}`;
+    case 'import-blocked':
+      return 'Import is blocked on this domain, please enter manually.';
     default:
       return `Couldn't import that page.${jsonHint}`;
   }
