@@ -18,7 +18,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { slugify, sanitizeHttpUrl } from './utils';
+import { recipeDisplayTitle, slugify, sanitizeHttpUrl } from './utils';
 import { validateRecipeInput } from './validation';
 import {
   cooksCollectionPath,
@@ -36,8 +36,10 @@ import { buildRecipeSearchText } from './recipeSearchText';
 import {
   addCookbookMembership,
   moveCookbookMembership,
+  membershipAfterCookbookRemoval,
   normalizeCookbookIds,
   removeCookbookMembership,
+  replaceCookbookMembership,
 } from './recipeMembership';
 import type { Recipe, RecipeInput, RecipeSummary } from '@/types';
 
@@ -585,6 +587,111 @@ export async function linkRecipeToCookbook(
     tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
   });
   const recipe = await readRecipeDoc(ownerId, id, fromCookbookId);
+  if (!recipe) throw new Error('Recipe not found.');
+  return recipe;
+}
+
+export type CookbookRecipeSplit = {
+  exclusiveRecipes: { id: string; title: string }[];
+  sharedIds: string[];
+};
+
+/** Recipes that live only in this cookbook, and recipes that also live in another. */
+export async function splitCookbookRecipes(ownerId: string, cookbookId: string): Promise<CookbookRecipeSplit> {
+  await migrateCookbookRecipes(ownerId, cookbookId);
+  const snap = await getDocs(query(libraryCol(ownerId), where('cookbookIds', 'array-contains', cookbookId)));
+  const exclusiveRecipes: { id: string; title: string }[] = [];
+  const sharedIds: string[] = [];
+  for (const recipe of snap.docs) {
+    const data = recipe.data();
+    const ids = normalizeCookbookIds(data.cookbookIds);
+    if (membershipAfterCookbookRemoval(ids, cookbookId) === null) {
+      exclusiveRecipes.push({
+        id: recipe.id,
+        title: recipeDisplayTitle({
+          title: typeof data.title === 'string' ? data.title : undefined,
+          name: typeof data.name === 'string' ? data.name : undefined,
+        }),
+      });
+    } else {
+      sharedIds.push(recipe.id);
+    }
+  }
+  exclusiveRecipes.sort((a, b) => a.title.localeCompare(b.title));
+  return { exclusiveRecipes, sharedIds };
+}
+
+/**
+ * Drops this cookbook from every recipe. Exclusive recipes move to `destinationId`,
+ * or are deleted with their cook notes when `deleteExclusive` is set.
+ */
+export async function releaseCookbookRecipes(
+  ownerId: string,
+  cookbookId: string,
+  choice: { destinationId?: string; deleteExclusive: boolean }
+): Promise<void> {
+  if (choice.destinationId === cookbookId) throw new Error('Choose a different cookbook.');
+  await migrateCookbookRecipes(ownerId, cookbookId);
+  const snap = await getDocs(query(libraryCol(ownerId), where('cookbookIds', 'array-contains', cookbookId)));
+  const updates: { ref: (typeof snap.docs)[number]['ref']; ids: string[] }[] = [];
+  const deletions: string[] = [];
+  for (const recipe of snap.docs) {
+    const ids = normalizeCookbookIds(recipe.data().cookbookIds);
+    const next = membershipAfterCookbookRemoval(ids, cookbookId, choice.destinationId);
+    if (next === null) {
+      if (!choice.deleteExclusive) throw new Error('Choose a cookbook for recipes that only live here.');
+      deletions.push(recipe.id);
+      continue;
+    }
+    updates.push({ ref: recipe.ref, ids: next });
+  }
+  for (let index = 0; index < updates.length; index += COOK_BATCH) {
+    const batch = writeBatch(db);
+    updates.slice(index, index + COOK_BATCH).forEach((item) => {
+      batch.update(item.ref, { cookbookIds: item.ids, updatedAt: serverTimestamp() });
+    });
+    if (updates.length) await batch.commit();
+  }
+  for (const recipeId of deletions) {
+    await deleteRecipe(ownerId, cookbookId, recipeId);
+  }
+  await deleteLegacyCookbookTree(cookbookId);
+}
+
+async function deleteLegacyCookbookTree(cookbookId: string): Promise<void> {
+  const recipes = await getDocs(collection(db, ...recipesCollectionPath(cookbookId)));
+  for (const recipe of recipes.docs) {
+    const cooks = await getDocs(collection(db, ...cooksCollectionPath(cookbookId, recipe.id)));
+    const refs = [
+      ...cooks.docs.map((cook) => cook.ref),
+      doc(db, ...recipeBodyDocPath(cookbookId, recipe.id)),
+      recipe.ref,
+    ];
+    for (let index = 0; index < refs.length; index += COOK_BATCH) {
+      const batch = writeBatch(db);
+      refs.slice(index, index + COOK_BATCH).forEach((ref) => batch.delete(ref));
+      await batch.commit();
+    }
+  }
+}
+
+/** Sets exactly which of your cookbooks this recipe appears in. Cook notes stay with it. */
+export async function setRecipeCookbooks(
+  ownerId: string,
+  fromCookbookId: string,
+  recipeId: string,
+  cookbookIds: string[]
+): Promise<Recipe> {
+  const next = replaceCookbookMembership(cookbookIds);
+  const id = await ensureLibraryRecipe(ownerId, fromCookbookId, recipeId);
+  const ref = doc(db, ...userRecipeDocPath(ownerId, id));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Recipe not found.');
+    tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
+  });
+  const viewFrom = next.includes(fromCookbookId) ? fromCookbookId : next[0];
+  const recipe = await readRecipeDoc(ownerId, id, viewFrom);
   if (!recipe) throw new Error('Recipe not found.');
   return recipe;
 }

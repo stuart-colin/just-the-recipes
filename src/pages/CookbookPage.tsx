@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ClipboardList, FolderInput, FolderPlus, ListChecks, Pencil, Plus, X } from 'lucide-react';
+import { ClipboardList, FolderInput, FolderPlus, ListChecks, ListX, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { useToMakeListener } from '@/hooks/useToMakeListener';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
-import { getCookbookById, updateCookbookDetails } from '@/lib/cookbookService';
+import { createCookbook, getCookbookById, updateCookbookDetails } from '@/lib/cookbookService';
 import { CookbookShareActions } from '@/components/CookbookShareActions';
 import { recipeCookbookIds } from '@/lib/recipeMembership';
 import {
@@ -35,6 +35,7 @@ import { EmptyState } from '@/components/states/EmptyState';
 import { ErrorState, InlineError } from '@/components/states/ErrorState';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { CookbookDeleteDialog } from '@/components/CookbookDeleteDialog';
 import { CookbookEditorDialog } from '@/components/CookbookEditorDialog';
 import { CookbookPickerDialog } from '@/components/CookbookPickerDialog';
 
@@ -42,6 +43,7 @@ const AddRecipeDialogContent = lazy(() => import('@/components/AddRecipeDialogCo
 
 export default function CookbookPage() {
   const { cookbookId = '' } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { cookbooks } = useUserCookbooks(user?.uid);
   const { recipes, loading, error } = useCookbookRecipes(user?.uid, cookbookId || undefined);
@@ -61,6 +63,7 @@ export default function CookbookPage() {
   const [placement, setPlacement] = useState<'link' | 'move' | null>(null);
   const [placing, setPlacing] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
+  const [deletingCookbook, setDeletingCookbook] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,6 +106,9 @@ export default function CookbookPage() {
     return sortRecipes(filtered, sortKey, sortDirection);
   }, [recipes, searchTerm, activeFilters, sortKey, sortDirection]);
 
+  const allVisibleSelected =
+    filteredRecipes.length > 0 && filteredRecipes.every((recipe) => selectedIds.has(recipe.id));
+
   const toggleFilter = (key: RecipeFilterKey) => {
     setActiveFilters((prev) => {
       const next = new Set(prev);
@@ -140,9 +146,10 @@ export default function CookbookPage() {
     });
   };
 
-  const handlePlace = async (destCookbookId: string) => {
+  const handlePlace = async (destCookbookId: string, destTitle?: string) => {
     if (!user || !cookbook || !placement || selectedIds.size === 0) return;
     const dest = cookbooks.find((book) => book.id === destCookbookId);
+    const destName = dest?.title || destTitle;
     setPlacing(true);
     let done = 0;
     try {
@@ -157,7 +164,7 @@ export default function CookbookPage() {
         }
         done += 1;
       }
-      const name = dest?.title || 'that cookbook';
+      const name = destName || 'that cookbook';
       if (done === 0) {
         toast.message(`Already in ${name}.`);
       } else {
@@ -202,6 +209,16 @@ export default function CookbookPage() {
                 onClick={() => setEditingDetails(true)}
               >
                 <Pencil />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Delete cookbook"
+                title="Delete cookbook"
+                onClick={() => setDeletingCookbook(true)}
+              >
+                <Trash2 />
               </Button>
             </div>
             {cookbook.description && (
@@ -334,11 +351,16 @@ export default function CookbookPage() {
           <Button
             variant="outline"
             size="icon"
-            aria-label="Select all"
-            title="Select all"
-            onClick={() => setSelectedIds(new Set(filteredRecipes.map((recipe) => recipe.id)))}
+            aria-label={allVisibleSelected ? 'Select none' : 'Select all'}
+            title={allVisibleSelected ? 'Select none' : 'Select all'}
+            disabled={filteredRecipes.length === 0}
+            onClick={() =>
+              setSelectedIds(
+                allVisibleSelected ? new Set() : new Set(filteredRecipes.map((recipe) => recipe.id))
+              )
+            }
           >
-            <ListChecks />
+            {allVisibleSelected ? <ListX /> : <ListChecks />}
           </Button>
           <Button
             variant="ghost"
@@ -380,6 +402,19 @@ export default function CookbookPage() {
         )
       )}
 
+      <CookbookDeleteDialog
+        cookbook={cookbook}
+        ownerId={user?.uid}
+        otherCookbooks={cookbooks}
+        open={deletingCookbook}
+        onOpenChange={setDeletingCookbook}
+        onCreate={async ({ title, description }) => {
+          if (!user) throw new Error('Sign in to create a cookbook.');
+          return createCookbook(user.uid, title, description);
+        }}
+        onDeleted={() => navigate('/')}
+      />
+
       <CookbookEditorDialog
         open={editingDetails}
         mode="edit"
@@ -403,7 +438,11 @@ export default function CookbookPage() {
         }
         cookbooks={cookbooks.filter((book) => book.id !== cookbook.id)}
         busy={placing}
-        onSelect={(id) => void handlePlace(id)}
+        onSelect={(id, title) => handlePlace(id, title)}
+        onCreate={async ({ title, description }) => {
+          if (!user) throw new Error('Sign in to create a cookbook.');
+          return createCookbook(user.uid, title, description);
+        }}
       />
     </div>
   );

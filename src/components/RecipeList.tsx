@@ -79,7 +79,7 @@ const RecipeList = ({
               <CardTitle className="text-xl font-semibold">{displayTitle}</CardTitle>
               {showCookMeta && recipe.onTopShelf && (
                 <span title="Top Shelf">
-                  <Bookmark className="size-4 shrink-0 mt-1 fill-current" aria-label="Top Shelf" />
+                  <Bookmark className="size-4 shrink-0 mt-1 fill-current text-primary" aria-label="Top Shelf" />
                 </span>
               )}
             </div>

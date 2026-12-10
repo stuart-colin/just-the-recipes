@@ -120,6 +120,8 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && cookbookAfter(request.resource.data.cookbookId).ownerId == request.auth.uid
         && cookbookAfter(request.resource.data.cookbookId).shareId == code;
+
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
     }
 
     match /cookbooks/{cookbookId} {

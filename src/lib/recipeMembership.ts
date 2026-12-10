@@ -44,6 +44,38 @@ export function moveCookbookMembership(ids: string[], fromId: string, toId: stri
 }
 
 /**
+ * Replaces the cookbook list. A recipe always stays in at least one, and never more than the maximum.
+ */
+export function replaceCookbookMembership(ids: string[]): string[] {
+  const seen: string[] = [];
+  for (const id of ids) {
+    if (typeof id !== 'string' || !id || seen.includes(id)) continue;
+    seen.push(id);
+  }
+  if (seen.length === 0) throw new Error('A recipe has to stay in at least one cookbook.');
+  if (seen.length > MAX_RECIPE_COOKBOOKS) {
+    throw new Error(`A recipe can only be in ${MAX_RECIPE_COOKBOOKS} cookbooks.`);
+  }
+  return seen;
+}
+
+/**
+ * Membership after a cookbook is deleted.
+ * Remaining cookbooks are kept. A recipe that lived only there moves to `destinationId`,
+ * or comes back null so the caller can delete it.
+ */
+export function membershipAfterCookbookRemoval(
+  ids: string[],
+  cookbookId: string,
+  destinationId?: string
+): string[] | null {
+  const next = normalizeCookbookIds(ids).filter((id) => id !== cookbookId);
+  if (next.length > 0) return next;
+  if (!destinationId || destinationId === cookbookId) return null;
+  return [destinationId];
+}
+
+/**
  * Drops one cookbook. Null means it was the last one and the recipe itself should be deleted.
  */
 export function removeCookbookMembership(ids: string[], cookbookId: string): string[] | null {

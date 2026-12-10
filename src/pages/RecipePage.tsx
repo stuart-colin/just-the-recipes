@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { FolderInput, FolderPlus, Pencil, Trash2 } from 'lucide-react';
+import { Folders, Pencil, Trash2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
-import { getCookbookById } from '@/lib/cookbookService';
+import { createCookbook, getCookbookById } from '@/lib/cookbookService';
 import { recipeCookbookIds } from '@/lib/recipeMembership';
 import {
   deleteRecipe,
   getRecipeBySlug,
-  linkRecipeToCookbook,
   migrateCookbookRecipes,
-  moveRecipeToCookbook,
   removeRecipeFromCookbook,
+  setRecipeCookbooks,
   updateRecipeInCookbook,
 } from '@/lib/recipeService';
 import { recipeDisplayTitle } from '@/lib/utils';
@@ -20,7 +19,7 @@ import { CookbookShareActions } from '@/components/CookbookShareActions';
 import type { Cookbook, Recipe, RecipeInput } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
 import RecipeManualForm from '@/components/RecipeManualForm';
-import { CookbookPickerDialog } from '@/components/CookbookPickerDialog';
+import { CookbookMembershipDialog } from '@/components/CookbookMembershipDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
 import { ErrorState } from '@/components/states/ErrorState';
@@ -38,7 +37,7 @@ export default function RecipePage() {
   const { cookbookId = '', slug = '' } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { cookbooks } = useUserCookbooks(user?.uid);
+  const { cookbooks, loading: cookbooksLoading } = useUserCookbooks(user?.uid);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,8 +45,7 @@ export default function RecipePage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [placement, setPlacement] = useState<'link' | 'move' | null>(null);
-  const [placing, setPlacing] = useState(false);
+  const [managing, setManaging] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,7 +97,6 @@ export default function RecipePage() {
   const membership = recipe ? recipeCookbookIds(recipe) : [];
   const sharedWithOthers = membership.filter((id) => id !== cookbookId);
   const alsoIn = cookbooks.filter((book) => sharedWithOthers.includes(book.id)).map((book) => book.title);
-  const otherCookbooks = cookbooks.filter((book) => book.id !== cookbookId);
 
   const confirmDeleteRecipe = async (everywhere: boolean) => {
     if (!recipe || !isOwner || !user || isDeleting) return;
@@ -120,31 +117,28 @@ export default function RecipePage() {
     }
   };
 
-  const handlePlace = async (destCookbookId: string) => {
-    if (!user || !recipe || !placement) return;
-    const dest = cookbooks.find((book) => book.id === destCookbookId);
-    setPlacing(true);
-    try {
-      if (placement === 'link') {
-        if (recipeCookbookIds(recipe).includes(destCookbookId)) {
-          toast.message(`Already in ${dest?.title || 'that cookbook'}.`);
-          setPlacement(null);
-          return;
-        }
-        const updated = await linkRecipeToCookbook(user.uid, cookbookId, recipe.id, destCookbookId);
-        setRecipe(updated);
-        toast.success(`Added to ${dest?.title || 'cookbook'}`);
-      } else {
-        const updated = await moveRecipeToCookbook(user.uid, cookbookId, recipe.id, destCookbookId);
-        toast.success(`Moved to ${dest?.title || 'cookbook'}`);
-        navigate(`/book/${destCookbookId}/r/${encodeURIComponent(updated.slug)}`);
-      }
-      setPlacement(null);
-    } catch (err) {
-      console.error(err);
-      toast.error(err instanceof Error ? err.message : 'Could not update that recipe.');
-    } finally {
-      setPlacing(false);
+  const cookbookTitle = (id: string) => cookbooks.find((book) => book.id === id)?.title;
+
+  const handleMembership = async (cookbookIds: string[]) => {
+    if (!user || !recipe) return;
+    const updated = await setRecipeCookbooks(user.uid, cookbookId, recipe.id, cookbookIds);
+    const nextIds = recipeCookbookIds(updated);
+    if (!nextIds.includes(cookbookId)) {
+      toast.success(`Removed ${recipeTitle} from this cookbook`);
+      navigate(`/book/${nextIds[0]}/r/${encodeURIComponent(updated.slug)}`);
+      return;
+    }
+    setRecipe(updated);
+    const added = cookbookIds.filter((id) => !membership.includes(id));
+    const removed = membership.filter((id) => !cookbookIds.includes(id));
+    if (added.length > 0 && removed.length === 0) {
+      const name = added.length === 1 ? cookbookTitle(added[0]) : undefined;
+      toast.success(name ? `Added to ${name}` : `Added to ${added.length} cookbooks`);
+    } else if (removed.length > 0 && added.length === 0) {
+      const name = removed.length === 1 ? cookbookTitle(removed[0]) : undefined;
+      toast.success(name ? `Removed from ${name}` : `Removed from ${removed.length} cookbooks`);
+    } else {
+      toast.success('Updated cookbooks');
     }
   };
 
@@ -182,24 +176,12 @@ export default function RecipePage() {
               <Button
                 variant="outline"
                 size="icon"
-                aria-label="Add to another cookbook"
-                title="Add to another cookbook"
-                onClick={() => setPlacement('link')}
+                aria-label="Cookbooks"
+                title="Cookbooks"
+                onClick={() => setManaging(true)}
                 disabled={isDeleting}
               >
-                <FolderPlus />
-              </Button>
-            )}
-            {isOwner && (
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Move to another cookbook"
-                title="Move to another cookbook"
-                onClick={() => setPlacement('move')}
-                disabled={isDeleting}
-              >
-                <FolderInput />
+                <Folders />
               </Button>
             )}
             {isOwner && (
@@ -300,18 +282,18 @@ export default function RecipePage() {
         </DialogContent>
       </Dialog>
 
-      <CookbookPickerDialog
-        open={placement !== null}
-        onOpenChange={(open) => !open && setPlacement(null)}
-        title={placement === 'move' ? 'Move to cookbook' : 'Add to cookbook'}
-        description={
-          placement === 'move'
-            ? 'It leaves this cookbook. Cook history stays with the recipe.'
-            : 'The same recipe shows up there too. Edits and cook history stay in sync.'
-        }
-        cookbooks={otherCookbooks}
-        busy={placing}
-        onSelect={(id) => void handlePlace(id)}
+      <CookbookMembershipDialog
+        open={managing}
+        onOpenChange={setManaging}
+        cookbooks={cookbooks}
+        memberIds={membership}
+        currentCookbookId={cookbookId}
+        loading={cookbooksLoading}
+        onSave={handleMembership}
+        onCreate={async ({ title, description }) => {
+          if (!user) throw new Error('Sign in to create a cookbook.');
+          return createCookbook(user.uid, title, description);
+        }}
       />
     </div>
   );

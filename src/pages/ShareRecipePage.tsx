@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { FolderPlus, Save } from 'lucide-react';
+import { Folders, Save } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
-import { getCookbookByShareCode } from '@/lib/cookbookService';
-import { getRecipeBySlug, linkRecipeToCookbook, saveRecipeCopy } from '@/lib/recipeService';
+import { createCookbook, getCookbookByShareCode } from '@/lib/cookbookService';
+import { getRecipeBySlug, saveRecipeCopy, setRecipeCookbooks } from '@/lib/recipeService';
 import { recipeCookbookIds } from '@/lib/recipeMembership';
 import { cookbookSharePath, recipeSharePath, shareNameSegment } from '@/lib/shareLinks';
 import type { Cookbook, Recipe } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
+import { CookbookMembershipDialog } from '@/components/CookbookMembershipDialog';
 import { CookbookPickerDialog } from '@/components/CookbookPickerDialog';
 import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
@@ -62,25 +63,14 @@ export default function ShareRecipePage() {
   const backTo = cookbook ? cookbookSharePath(cookbook) : `/s/${name}/${code}`;
   const ownsCookbook = Boolean(user && cookbook && cookbook.ownerId === user.uid);
 
-  const handleSave = async (destCookbookId: string) => {
+  const handleSave = async (destCookbookId: string, destTitle?: string) => {
     if (!user || !cookbook || !recipe) return;
-    const dest = cookbooks.find((book) => book.id === destCookbookId);
+    const destName = cookbooks.find((book) => book.id === destCookbookId)?.title || destTitle;
     setSaving(true);
     try {
-      if (ownsCookbook) {
-        if (recipeCookbookIds(recipe).includes(destCookbookId)) {
-          toast.message(`Already in ${dest?.title || 'that cookbook'}.`);
-          setPickerOpen(false);
-          return;
-        }
-        await linkRecipeToCookbook(user.uid, cookbook.id, recipe.id, destCookbookId);
-        toast.success(`Added to ${dest?.title || 'cookbook'}`);
-        navigate(`/book/${destCookbookId}/r/${recipe.slug}`);
-      } else {
-        const copy = await saveRecipeCopy(user.uid, destCookbookId, recipe);
-        toast.success(`Saved a copy to ${dest?.title || 'cookbook'}`);
-        navigate(`/book/${destCookbookId}/r/${copy.slug}`);
-      }
+      const copy = await saveRecipeCopy(user.uid, destCookbookId, recipe);
+      toast.success(`Saved a copy to ${destName || 'cookbook'}`);
+      navigate(`/book/${destCookbookId}/r/${copy.slug}`);
       setPickerOpen(false);
     } catch (err) {
       console.error(err);
@@ -88,6 +78,19 @@ export default function ShareRecipePage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleMembership = async (cookbookIds: string[]) => {
+    if (!user || !cookbook || !recipe) return;
+    const updated = await setRecipeCookbooks(user.uid, cookbook.id, recipe.id, cookbookIds);
+    const nextIds = recipeCookbookIds(updated);
+    if (!nextIds.includes(cookbook.id)) {
+      toast.success('Removed from this cookbook');
+      navigate(`/book/${nextIds[0]}/r/${encodeURIComponent(updated.slug)}`);
+      return;
+    }
+    setRecipe(updated);
+    toast.success('Updated cookbooks');
   };
 
   if (loading) {
@@ -115,11 +118,11 @@ export default function ShareRecipePage() {
             <Button
               variant="outline"
               size="icon"
-              aria-label={ownsCookbook ? 'Add to another cookbook' : 'Save a copy'}
-              title={ownsCookbook ? 'Add to another cookbook' : 'Save a copy'}
+              aria-label={ownsCookbook ? 'Cookbooks' : 'Save a copy'}
+              title={ownsCookbook ? 'Cookbooks' : 'Save a copy'}
               onClick={() => setPickerOpen(true)}
             >
-              {ownsCookbook ? <FolderPlus /> : <Save />}
+              {ownsCookbook ? <Folders /> : <Save />}
             </Button>
           ) : (
             <Button variant="outline" size="icon" aria-label="Save a copy" title="Save a copy" asChild>
@@ -131,20 +134,35 @@ export default function ShareRecipePage() {
         }
       />
       <RecipeDetail selectedRecipe={recipe} readOnly />
-      {user && (
+      {user && ownsCookbook && cookbook && (
+        <CookbookMembershipDialog
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          cookbooks={cookbooks}
+          memberIds={recipeCookbookIds(recipe)}
+          currentCookbookId={cookbook.id}
+          loading={cookbooksLoading}
+          onSave={handleMembership}
+          onCreate={async ({ title, description }) => {
+            if (!user) throw new Error('Sign in to create a cookbook.');
+            return createCookbook(user.uid, title, description);
+          }}
+        />
+      )}
+      {user && !ownsCookbook && (
         <CookbookPickerDialog
           open={pickerOpen}
           onOpenChange={setPickerOpen}
-          title={ownsCookbook ? 'Add to cookbook' : 'Save a copy'}
-          description={
-            ownsCookbook
-              ? 'The same recipe shows up there too. Edits and cook history stay in sync.'
-              : 'This becomes your own recipe. Later edits stay separate, and cook history starts over.'
-          }
-          cookbooks={ownsCookbook ? cookbooks.filter((book) => book.id !== cookbook?.id) : cookbooks}
+          title="Save a copy"
+          description="This becomes your own recipe. Later edits stay separate, and cook history starts over."
+          cookbooks={cookbooks}
           loading={cookbooksLoading}
           busy={saving}
-          onSelect={(id) => void handleSave(id)}
+          onSelect={(id, title) => handleSave(id, title)}
+          onCreate={async ({ title, description }) => {
+            if (!user) throw new Error('Sign in to create a cookbook.');
+            return createCookbook(user.uid, title, description);
+          }}
         />
       )}
     </div>

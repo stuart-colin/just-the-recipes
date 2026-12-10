@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useOwnedRecipeCounts } from '@/hooks/useOwnedRecipeCounts';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
 import { createCookbook, updateCookbookDetails } from '@/lib/cookbookService';
+import { CookbookDeleteDialog } from '@/components/CookbookDeleteDialog';
 import { CookbookEditorDialog } from '@/components/CookbookEditorDialog';
 import { CookbookShareActions } from '@/components/CookbookShareActions';
 import { PageHeader } from '@/components/PageHeader';
@@ -25,6 +26,7 @@ export default function CookbooksPage() {
   const { counts, loading: countsLoading } = useOwnedRecipeCounts(user?.uid);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Cookbook | null>(null);
+  const [deleting, setDeleting] = useState<Cookbook | null>(null);
 
   return (
     <div className="mt-6 space-y-6 max-w-3xl mx-auto">
@@ -88,6 +90,20 @@ export default function CookbooksPage() {
                   <Pencil />
                 </Button>
                 <CookbookShareActions cookbook={book} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Delete ${book.title}`}
+                  title="Delete cookbook"
+                  onClick={() => {
+                    setCreating(false);
+                    setEditing(null);
+                    setDeleting(book);
+                  }}
+                >
+                  <Trash2 />
+                </Button>
               </div>
             </div>
           </Card>
@@ -112,6 +128,21 @@ export default function CookbooksPage() {
           }
           await createCookbook(user.uid, title, description);
         }}
+      />
+
+      <CookbookDeleteDialog
+        cookbook={deleting}
+        ownerId={user?.uid}
+        otherCookbooks={cookbooks}
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        onCreate={async ({ title, description }) => {
+          if (!user) throw new Error('Sign in to create a cookbook.');
+          return createCookbook(user.uid, title, description);
+        }}
+        onDeleted={() => setDeleting(null)}
       />
     </div>
   );

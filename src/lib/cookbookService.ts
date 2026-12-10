@@ -3,6 +3,7 @@ import {
   doc,
   addDoc,
   updateDoc,
+  deleteDoc,
   deleteField,
   getDoc,
   getDocs,
@@ -21,6 +22,7 @@ import { db } from './firebase';
 import { normalizeCookbookDraft } from './cookbookDraft';
 import { createShareCode, isShareCode } from './shareLinks';
 import { COLLECTIONS, cookbookDocPath, shareDocPath, userDocPath } from './firestorePaths';
+import { releaseCookbookRecipes } from './recipeService';
 import type { Cookbook, CookbookVisibility } from '@/types';
 
 const SHARE_CODE_ATTEMPTS = 3;
@@ -80,7 +82,10 @@ export async function ensureDefaultCookbook(ownerId: string, displayName?: strin
   const cookbookId = await runTransaction(db, async (tx) => {
     const userSnap = await tx.get(userRef);
     const claimed: unknown = userSnap.get('defaultCookbookId');
-    if (typeof claimed === 'string' && claimed) return claimed;
+    if (typeof claimed === 'string' && claimed) {
+      const claimedSnap = await tx.get(doc(db, ...cookbookDocPath(claimed)));
+      if (claimedSnap.exists()) return claimed;
+    }
 
     const ref = doc(collection(db, COLLECTIONS.cookbooks));
     tx.set(ref, {
@@ -197,6 +202,37 @@ export async function updateCookbookDetails(
     updatedAt: serverTimestamp(),
   });
   return draft;
+}
+
+/** Removes the cookbook. Exclusive recipes move, or are deleted when `deleteExclusive` is set. */
+export async function deleteCookbook(
+  ownerId: string,
+  cookbook: Cookbook,
+  choice: { destinationId?: string; deleteExclusive: boolean }
+): Promise<void> {
+  await releaseCookbookRecipes(ownerId, cookbook.id, choice);
+
+  const userRef = doc(db, ...userDocPath(ownerId));
+  await runTransaction(db, async (tx) => {
+    const userSnap = await tx.get(userRef);
+    if (userSnap.get('defaultCookbookId') !== cookbook.id) return;
+    if (choice.destinationId && choice.destinationId !== cookbook.id) {
+      tx.set(userRef, { defaultCookbookId: choice.destinationId }, { merge: true });
+      return;
+    }
+    tx.set(userRef, { defaultCookbookId: deleteField() }, { merge: true });
+  });
+
+  if (isShareCode(cookbook.shareId)) {
+    try {
+      await deleteDoc(doc(db, ...shareDocPath(cookbook.shareId)));
+    } catch (err) {
+      // Older rules cannot delete share codes. The link dies with the cookbook.
+      if (!isPermissionDenied(err)) throw err;
+    }
+  }
+
+  await deleteDoc(doc(db, ...cookbookDocPath(cookbook.id)));
 }
 
 export async function updateCookbookVisibility(
