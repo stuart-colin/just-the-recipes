@@ -5,7 +5,6 @@
  */
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { defineString } = require('firebase-functions/params');
 const {
   FeedbackError,
   normalizeFeedbackInput,
@@ -16,9 +15,6 @@ const {
   emailText,
   feedbackConfigured,
 } = require('./feedbackReport');
-
-const feedbackToEmail = defineString('FEEDBACK_TO_EMAIL', { default: '' });
-const feedbackFromEmail = defineString('FEEDBACK_FROM_EMAIL', { default: '' });
 
 const ERROR_STATUS = {
   'invalid-kind': 'invalid-argument',
@@ -73,8 +69,8 @@ async function sendFeedbackEmail({ apiKey, from, to, subject, text }) {
 
 async function maybeEmailFeedback(report, id) {
   const apiKey = process.env.RESEND_API_KEY || '';
-  const to = feedbackToEmail.value();
-  const from = feedbackFromEmail.value();
+  const to = process.env.FEEDBACK_TO_EMAIL || '';
+  const from = process.env.FEEDBACK_FROM_EMAIL || '';
   if (!feedbackConfigured({ apiKey, to, from })) {
     console.warn('feedback email skipped: set RESEND_API_KEY, FEEDBACK_TO_EMAIL, and FEEDBACK_FROM_EMAIL');
     return false;

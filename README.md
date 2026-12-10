@@ -68,7 +68,7 @@ Every page has a **Feedback** button on the account row (including share links a
 
 Reports are stored in the `feedback` collection by the `submitFeedback` function. The browser cannot read or write that collection. Each report also emails you when Resend is configured. The message is saved either way, so a mail failure still leaves the report in Firestore.
 
-Email waits on `functions/.env` (gitignored). Use a verified Resend sender:
+Email waits on `functions/.env` (gitignored). Firebase loads that file when you deploy functions. Use a verified Resend sender:
 
 ```bash
 RESEND_API_KEY=re_...
