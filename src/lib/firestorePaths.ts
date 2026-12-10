@@ -59,6 +59,37 @@ export function userDocPath(uid: string): [string, string] {
   return [COLLECTIONS.users, uid];
 }
 
+/** One recipe document per owner. Cookbooks store membership on the recipe, not a copy. */
+export function userRecipesCollectionPath(uid: string): [string, string, string] {
+  return [COLLECTIONS.users, uid, COLLECTIONS.recipes];
+}
+
+export function userRecipeDocPath(uid: string, recipeId: string): [string, string, string, string] {
+  return [COLLECTIONS.users, uid, COLLECTIONS.recipes, recipeId];
+}
+
+export function userRecipeBodyDocPath(
+  uid: string,
+  recipeId: string
+): [string, string, string, string, string, string] {
+  return [COLLECTIONS.users, uid, COLLECTIONS.recipes, recipeId, 'body', 'full'];
+}
+
+export function userCooksCollectionPath(
+  uid: string,
+  recipeId: string
+): [string, string, string, string, string] {
+  return [COLLECTIONS.users, uid, COLLECTIONS.recipes, recipeId, COLLECTIONS.cooks];
+}
+
+export function userCookDocPath(
+  uid: string,
+  recipeId: string,
+  cookId: string
+): [string, string, string, string, string, string] {
+  return [COLLECTIONS.users, uid, COLLECTIONS.recipes, recipeId, COLLECTIONS.cooks, cookId];
+}
+
 export function toMakeCollectionPath(uid: string): [string, string, string] {
   return [COLLECTIONS.users, uid, COLLECTIONS.toMake];
 }

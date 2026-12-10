@@ -1,57 +1,54 @@
-import { FormEvent, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Pencil, Plus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
+import { useOwnedRecipeCounts } from '@/hooks/useOwnedRecipeCounts';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
-import { createCookbook } from '@/lib/cookbookService';
+import { createCookbook, updateCookbookDetails } from '@/lib/cookbookService';
+import { CookbookEditorDialog } from '@/components/CookbookEditorDialog';
+import { CookbookShareActions } from '@/components/CookbookShareActions';
 import { PageHeader } from '@/components/PageHeader';
 import { LoadingState } from '@/components/states/LoadingState';
 import { EmptyState } from '@/components/states/EmptyState';
 import { InlineError } from '@/components/states/ErrorState';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardTitle } from '@/components/ui/card';
+import type { Cookbook } from '@/types';
+
+function recipeCountLabel(count: number): string {
+  return `${count} ${count === 1 ? 'recipe' : 'recipes'}`;
+}
 
 export default function CookbooksPage() {
   const { user } = useAuth();
   const { cookbooks, loading, error } = useUserCookbooks(user?.uid);
-  const [title, setTitle] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
-
-  const handleCreate = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!user) return;
-    setBusy(true);
-    setFormError(null);
-    try {
-      await createCookbook(user.uid, title || 'Untitled Cookbook');
-      setTitle('');
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to create cookbook');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const { counts, loading: countsLoading } = useOwnedRecipeCounts(user?.uid);
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Cookbook | null>(null);
 
   return (
     <div className="mt-6 space-y-6 max-w-3xl mx-auto">
       <PageHeader
-        title="Your cookbooks"
+        title={
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-2xl font-semibold">Your cookbooks</h2>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Add cookbook"
+              title="Add cookbook"
+              onClick={() => {
+                setEditing(null);
+                setCreating(true);
+              }}
+            >
+              <Plus />
+            </Button>
+          </div>
+        }
         subtitle="Open a cookbook to browse recipes, or share an unlisted link with friends."
       />
-
-      <form onSubmit={handleCreate} className="flex gap-2">
-        <Input
-          placeholder="New cookbook name"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          disabled={busy}
-        />
-        <Button type="submit" disabled={busy}>
-          {busy ? 'Creating…' : 'Create'}
-        </Button>
-      </form>
-      {formError && <p className="text-sm text-destructive">{formError}</p>}
 
       {loading && <LoadingState label="Loading cookbooks…" />}
       {error && <InlineError message={error} />}
@@ -60,22 +57,62 @@ export default function CookbooksPage() {
 
       <div className="grid gap-2">
         {cookbooks.map((book) => (
-          <Link
-            key={book.id}
-            to={`/book/${book.id}`}
-            className="block cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Card className="hover:shadow-md transition-shadow py-4">
-              <CardHeader className="py-0">
+          <Card key={book.id} className="hover:shadow-md transition-shadow py-4">
+            <div className="flex items-start justify-between gap-3 px-6">
+              <Link
+                to={`/book/${book.id}`}
+                className="block min-w-0 flex-1 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 <CardTitle as="h3">{book.title}</CardTitle>
-                <CardDescription>
-                  {book.visibility === 'unlisted' ? 'Shared via link' : 'Private'}
+                {book.description && (
+                  <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-sm text-muted-foreground">
+                    {book.description}
+                  </p>
+                )}
+                <CardDescription className={book.description ? 'mt-1' : undefined}>
+                  {countsLoading ? '…' : recipeCountLabel(counts[book.id] ?? 0)}
                 </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
+              </Link>
+              <div className="flex shrink-0 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Edit ${book.title}`}
+                  title="Edit cookbook"
+                  onClick={() => {
+                    setCreating(false);
+                    setEditing(book);
+                  }}
+                >
+                  <Pencil />
+                </Button>
+                <CookbookShareActions cookbook={book} />
+              </div>
+            </div>
+          </Card>
         ))}
       </div>
+
+      <CookbookEditorDialog
+        open={creating || editing !== null}
+        mode={editing ? 'edit' : 'create'}
+        initialTitle={editing?.title ?? ''}
+        initialDescription={editing?.description ?? ''}
+        onOpenChange={(open) => {
+          if (open) return;
+          setCreating(false);
+          setEditing(null);
+        }}
+        onSubmit={async ({ title, description }) => {
+          if (!user) throw new Error('Sign in to save this cookbook.');
+          if (editing) {
+            await updateCookbookDetails(editing.id, { title, description });
+            return;
+          }
+          await createCookbook(user.uid, title, description);
+        }}
+      />
     </div>
   );
 }

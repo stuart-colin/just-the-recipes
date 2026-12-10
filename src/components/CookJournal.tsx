@@ -30,6 +30,7 @@ interface CookJournalProps {
 }
 
 export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalProps) {
+  const ownerId = recipe.ownerId;
   const cookbookId = recipe.cookbookId;
   const recipeId = recipe.id;
 
@@ -51,8 +52,8 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
   const [topShelfWarning, setTopShelfWarning] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!cookbookId || !recipeId) return;
-    const unsub = listenToCooks(cookbookId, recipeId, (next, error) => {
+    if (!ownerId || !recipeId) return;
+    const unsub = listenToCooks(ownerId, recipeId, (next, error) => {
       if (error) {
         setCooksError(error.message);
         setCooks([]);
@@ -68,9 +69,9 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
     return unsub;
     // Intentionally omit onRecipeMetaChange to avoid resubscribe loops from inline parents.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cookbookId, recipeId]);
+  }, [ownerId, recipeId]);
 
-  if (!cookbookId || !recipeId) return null;
+  if (!ownerId || !recipeId) return null;
 
   const timesCooked = typeof recipe.timesCooked === 'number' ? recipe.timesCooked : cooks.length;
   const visibleCooks = showAll ? cooks : cooks.slice(0, 3);
@@ -86,7 +87,7 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
     const cookedAt = parseDateInputValue(logDate) ?? new Date();
     setBusy(true);
     try {
-      await logCook(cookbookId, recipeId, {
+      await logCook(ownerId, recipeId, {
         cookedAt,
         note: logNote.trim() || undefined,
       });
@@ -105,14 +106,14 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
     setBusy(true);
     try {
       if (next && !recipe.onTopShelf) {
-        const count = await countTopShelfRecipes(cookbookId);
+        const count = await countTopShelfRecipes(ownerId, cookbookId || recipe.cookbookIds?.[0] || '');
         if (count >= TOP_SHELF_SOFT_LIMIT) {
           setTopShelfWarning(
             `You already have ${count} on the top shelf (soft guide is ${TOP_SHELF_SOFT_LIMIT}). Still pinning.`
           );
         }
       }
-      await setTopShelf(cookbookId, recipeId, next);
+      await setTopShelf(ownerId, recipeId, next);
       onRecipeMetaChange?.({ onTopShelf: next });
     } catch (err) {
       console.error(err);
@@ -134,7 +135,7 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
     const cookedAt = parseDateInputValue(editDate);
     setBusy(true);
     try {
-      await updateCook(cookbookId, recipeId, editCook.id, {
+      await updateCook(ownerId, recipeId, editCook.id, {
         cookedAt: cookedAt ?? undefined,
         note: editNote,
       });
@@ -151,7 +152,7 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
     if (!deleteCookId) return;
     setBusy(true);
     try {
-      await deleteCook(cookbookId, recipeId, deleteCookId);
+      await deleteCook(ownerId, recipeId, deleteCookId);
       setDeleteCookId(null);
     } catch (err) {
       console.error(err);
@@ -232,6 +233,7 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
                       size="icon-sm"
                       disabled={busy}
                       aria-label="Edit cook entry"
+                      title="Edit cook entry"
                       onClick={() => openEdit(cook)}
                     >
                       <Pencil />
@@ -243,6 +245,7 @@ export default function CookJournal({ recipe, onRecipeMetaChange }: CookJournalP
                       className="text-destructive"
                       disabled={busy}
                       aria-label="Delete cook entry"
+                      title="Delete cook entry"
                       onClick={() => setDeleteCookId(cook.id)}
                     >
                       <Trash2 />

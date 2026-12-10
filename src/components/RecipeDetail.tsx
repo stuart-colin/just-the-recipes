@@ -197,6 +197,7 @@ const RecipeDetail = ({
           className="absolute top-4 right-4 z-10"
           onClick={handleCloseButtonClick}
           aria-label="Close recipe details or go back"
+          title="Close"
         >
           <X />
         </Button>

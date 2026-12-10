@@ -3,6 +3,7 @@ import {
   doc,
   addDoc,
   updateDoc,
+  deleteField,
   getDoc,
   getDocs,
   query,
@@ -17,6 +18,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
+import { normalizeCookbookDraft } from './cookbookDraft';
 import { createShareCode, isShareCode } from './shareLinks';
 import { COLLECTIONS, cookbookDocPath, shareDocPath, userDocPath } from './firestorePaths';
 import type { Cookbook, CookbookVisibility } from '@/types';
@@ -28,7 +30,10 @@ function mapCookbook(id: string, data: Record<string, unknown>): Cookbook {
     id,
     ownerId: String(data.ownerId ?? ''),
     title: String(data.title ?? 'Untitled Cookbook'),
-    description: data.description ? String(data.description) : undefined,
+    description:
+      typeof data.description === 'string' && data.description.trim()
+        ? data.description.trim()
+        : undefined,
     coverImage: data.coverImage ? String(data.coverImage) : undefined,
     visibility: (data.visibility as CookbookVisibility) || 'private',
     shareId: String(data.shareId ?? ''),
@@ -95,11 +100,16 @@ export async function ensureDefaultCookbook(ownerId: string, displayName?: strin
   return book;
 }
 
-export async function createCookbook(ownerId: string, title: string): Promise<Cookbook> {
-  const trimmed = title.trim() || 'Untitled Cookbook';
+export async function createCookbook(
+  ownerId: string,
+  title: string,
+  description?: string
+): Promise<Cookbook> {
+  const draft = normalizeCookbookDraft({ title, description });
   const ref = await addDoc(collection(db, COLLECTIONS.cookbooks), {
     ownerId,
-    title: trimmed,
+    title: draft.title,
+    ...(draft.description ? { description: draft.description } : {}),
     visibility: 'private',
     shareId: '',
     createdAt: serverTimestamp(),
@@ -108,7 +118,8 @@ export async function createCookbook(ownerId: string, title: string): Promise<Co
   return {
     id: ref.id,
     ownerId,
-    title: trimmed,
+    title: draft.title,
+    description: draft.description,
     visibility: 'private',
     shareId: '',
   };
@@ -173,6 +184,19 @@ export async function shareCookbook(cookbook: Cookbook): Promise<Cookbook> {
       if (!isPermissionDenied(err) || attempt >= SHARE_CODE_ATTEMPTS) throw err;
     }
   }
+}
+
+export async function updateCookbookDetails(
+  cookbookId: string,
+  input: { title: string; description?: string }
+): Promise<{ title: string; description?: string }> {
+  const draft = normalizeCookbookDraft(input);
+  await updateDoc(doc(db, ...cookbookDocPath(cookbookId)), {
+    title: draft.title,
+    description: draft.description ?? deleteField(),
+    updatedAt: serverTimestamp(),
+  });
+  return draft;
 }
 
 export async function updateCookbookVisibility(

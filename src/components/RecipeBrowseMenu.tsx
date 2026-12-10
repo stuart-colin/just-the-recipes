@@ -93,6 +93,11 @@ export default function RecipeBrowseMenu({
             ? `Sort and filter, ${activeFilters.size} active`
             : 'Sort and filter'
         }
+        title={
+          activeFilters.size > 0
+            ? `Sort and filter, ${activeFilters.size} active`
+            : 'Sort and filter'
+        }
         onClick={() => setOpen((current) => !current)}
       >
         <SlidersHorizontal />
@@ -121,6 +126,7 @@ export default function RecipeBrowseMenu({
                   role="radio"
                   aria-checked={selected}
                   aria-label={selected ? `${option.label}, ${direction}. Reverse order.` : option.label}
+                  title={selected ? `${option.label}, ${direction}. Reverse order.` : option.label}
                   onClick={() => chooseSort(option.value)}
                   className={cn(
                     'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm',

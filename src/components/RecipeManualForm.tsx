@@ -500,6 +500,7 @@ const RecipeManualForm = ({
                     size="icon"
                     onClick={() => handleNestedFieldSave('images', 'main', '')}
                     aria-label="Remove main photo"
+                    title="Remove main photo"
                   >
                     <XCircle className="h-3 w-3 text-destructive" />
                   </Button>
@@ -528,6 +529,7 @@ const RecipeManualForm = ({
                         size="icon"
                         onClick={() => removeGalleryImage(index)}
                         aria-label="Remove photo"
+                        title="Remove photo"
                       >
                         <XCircle className="h-3 w-3 text-destructive" />
                       </Button>
@@ -550,6 +552,7 @@ const RecipeManualForm = ({
                   size="icon"
                   variant="ghost"
                   aria-label="Add photo"
+                  title="Add photo"
                 >
                   <PlusCircle />
                 </Button>
@@ -603,6 +606,7 @@ const RecipeManualForm = ({
                           size="icon"
                           onClick={() => handleRemoveIngredientItem(group.id, itemIndex)}
                           aria-label="Remove ingredient"
+                          title="Remove ingredient"
                           className="h-6 w-6"
                         >
                           <XCircle className="h-3 w-3 text-destructive" />
@@ -664,6 +668,7 @@ const RecipeManualForm = ({
                           size="icon"
                           onClick={() => handleRemoveIngredientItem(group.id, itemIndex)}
                           aria-label="Remove ingredient item"
+                          title="Remove ingredient"
                           className="h-6 w-6"
                         >
                           <XCircle className="h-3 w-3 text-destructive" />
@@ -688,6 +693,7 @@ const RecipeManualForm = ({
                   size="icon"
                   variant="ghost"
                   aria-label="Add ingredient group"
+                  title="Add ingredient group"
                 >
                   <PlusCircle />
                 </Button>
@@ -728,6 +734,7 @@ const RecipeManualForm = ({
                         size="icon"
                         onClick={() => handleRemoveInstructionStep(group.id, stepIndex)}
                         aria-label="Remove step"
+                        title="Remove step"
                         className="h-6 w-6 self-start"
                       >
                         <XCircle className="h-3 w-3 text-destructive" />
@@ -750,6 +757,7 @@ const RecipeManualForm = ({
                   size="icon"
                   variant="ghost"
                   aria-label="Add preparation group"
+                  title="Add preparation group"
                 >
                   <PlusCircle />
                 </Button>
@@ -784,6 +792,7 @@ const RecipeManualForm = ({
                     size="icon"
                     onClick={() => removeCategory(index)}
                     aria-label="Remove category"
+                    title="Remove category"
                    
                   >
                     <XCircle className="h-3 w-3 text-destructive" />
@@ -804,6 +813,7 @@ const RecipeManualForm = ({
                   size="icon"
                   variant="ghost"
                   aria-label="Add category"
+                  title="Add category"
                 >
                   <PlusCircle />
                 </Button>
@@ -839,6 +849,7 @@ const RecipeManualForm = ({
                     size="icon"
                     onClick={() => removeNote(index)}
                     aria-label="Remove note"
+                    title="Remove note"
                    
                   >
                     <XCircle className="h-3 w-3 text-destructive" />
@@ -859,6 +870,7 @@ const RecipeManualForm = ({
                   size="icon"
                   variant="ghost"
                   aria-label="Add note"
+                  title="Add note"
                 >
                   <PlusCircle />
                 </Button>

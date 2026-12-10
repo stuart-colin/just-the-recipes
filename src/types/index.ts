@@ -47,6 +47,10 @@ export interface CookEvent {
 
 export interface Recipe {
   id: string;
+  ownerId?: string;
+  /** Cookbooks this one recipe belongs to. Edits and cook history are shared. */
+  cookbookIds?: string[];
+  /** Cookbook the screen is showing the recipe from. */
   cookbookId?: string;
   title: string;
   author?: string;
@@ -85,6 +89,8 @@ export interface Recipe {
 export type RecipeSummary = Pick<
   Recipe,
   | 'id'
+  | 'ownerId'
+  | 'cookbookIds'
   | 'cookbookId'
   | 'title'
   | 'author'
@@ -110,6 +116,9 @@ export type RecipeInput = Omit<
   | 'createdAt'
   | 'updatedAt'
   | 'cookbookId'
+  | 'cookbookIds'
+  | 'ownerId'
+  | 'searchText'
   | 'timesCooked'
   | 'lastCookedAt'
   | 'onTopShelf'

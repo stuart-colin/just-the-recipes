@@ -19,7 +19,7 @@ export default function ShareCookbookPage() {
   const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const { recipes, loading, error } = useCookbookRecipes(cookbook?.id);
+  const { recipes, loading, error } = useCookbookRecipes(cookbook?.ownerId, cookbook?.id);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,7 +73,11 @@ export default function ShareCookbookPage() {
         centered
         eyebrow="Shared cookbook"
         title={cookbook.title}
-        subtitle={cookbook.description}
+        subtitle={
+          cookbook.description ? (
+            <span className="whitespace-pre-wrap">{cookbook.description}</span>
+          ) : undefined
+        }
       />
       <div className="max-w-xl mx-auto">
         <SearchBar searchTerm={searchTerm} onSearchChange={setSearchTerm} />

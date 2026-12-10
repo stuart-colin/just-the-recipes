@@ -48,12 +48,25 @@ async function loadAppShell() {
   return html;
 }
 
-async function loadRecipeDoc(bookRef, slug) {
+async function loadRecipeDoc(bookRef, book, cookbookId, slug) {
   const byId = await bookRef.collection('recipes').doc(slug).get();
   if (byId.exists) return byId.data();
   const bySlug = await bookRef.collection('recipes').where('slug', '==', slug).limit(1).get();
-  if (bySlug.empty) return null;
-  return bySlug.docs[0].data();
+  if (!bySlug.empty) return bySlug.docs[0].data();
+
+  const ownerId = book.ownerId;
+  if (!ownerId) return null;
+  const library = db.collection('users').doc(String(ownerId)).collection('recipes');
+  const libraryById = await library.doc(slug).get();
+  const inCookbook = (data) => Array.isArray(data?.cookbookIds) && data.cookbookIds.includes(cookbookId);
+  if (libraryById.exists && inCookbook(libraryById.data())) return libraryById.data();
+  const libraryBySlug = await library
+    .where('cookbookIds', 'array-contains', cookbookId)
+    .where('slug', '==', slug)
+    .limit(1)
+    .get();
+  if (libraryBySlug.empty) return null;
+  return libraryBySlug.docs[0].data();
 }
 
 async function loadSharedCookbook(code) {
@@ -90,7 +103,7 @@ async function loadShareMeta({ code, slug }) {
     };
   }
 
-  const recipe = await loadRecipeDoc(ref, slug);
+  const recipe = await loadRecipeDoc(ref, book, ref.id, slug);
   if (!recipe) {
     return {
       status: 404,

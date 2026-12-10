@@ -44,6 +44,7 @@ const RecipesToMakeList = ({ recipesToMake, onRemoveRecipe }: RecipesToMakeListP
               className="text-muted-foreground hover:text-destructive flex-shrink-0"
               onClick={() => onRemoveRecipe(recipe.id)}
               aria-label={`Remove ${title} from list`}
+              title={`Remove ${title} from list`}
             >
               <X />
             </Button>

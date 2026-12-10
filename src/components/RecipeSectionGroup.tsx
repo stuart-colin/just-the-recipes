@@ -42,6 +42,7 @@ const RecipeSectionGroup = ({
           onClick={() => onAddItem(group.id)}
           className="mt-2"
           aria-label={addItemLabel}
+          title={addItemLabel}
         >
           <PlusCircle />
         </Button>
@@ -52,6 +53,7 @@ const RecipeSectionGroup = ({
         size="icon"
         onClick={() => onRemoveGroup(group.id)}
         aria-label={removeGroupAriaLabel}
+        title={removeGroupAriaLabel}
         className="flex-shrink-0 text-destructive"
       >
         <XCircle />

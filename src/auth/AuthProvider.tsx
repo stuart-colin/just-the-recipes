@@ -21,6 +21,7 @@ import {
 import { auth } from '@/lib/firebase';
 import { ensureUserProfile } from '@/lib/userService';
 import { ensureDefaultCookbook } from '@/lib/cookbookService';
+import { migrateOwnedRecipes } from '@/lib/recipeService';
 
 interface AuthContextValue {
   user: User | null;
@@ -53,6 +54,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (next && !signingUpRef.current) {
         try {
           await bootstrapUser(next);
+          void migrateOwnedRecipes(next.uid).catch((err) => {
+            console.error('Failed to migrate recipes:', err);
+          });
         } catch (err) {
           console.error('Failed to bootstrap user:', err);
         }

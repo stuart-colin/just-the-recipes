@@ -17,7 +17,13 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 import { db } from './firebase';
-import { cooksCollectionPath, cookDocPath, recipeDocPath, recipesCollectionPath } from './firestorePaths';
+import {
+  recipesCollectionPath,
+  userCooksCollectionPath,
+  userCookDocPath,
+  userRecipeDocPath,
+  userRecipesCollectionPath,
+} from './firestorePaths';
 import type { CookEvent } from '@/types';
 
 /** Soft guidance — warn in UI when adding beyond this; not enforced. */
@@ -33,12 +39,12 @@ export interface UpdateCookInput {
   note?: string | null;
 }
 
-function cooksCol(cookbookId: string, recipeId: string) {
-  return collection(db, ...cooksCollectionPath(cookbookId, recipeId));
+function cooksCol(ownerId: string, recipeId: string) {
+  return collection(db, ...userCooksCollectionPath(ownerId, recipeId));
 }
 
-function recipeRef(cookbookId: string, recipeId: string) {
-  return doc(db, ...recipeDocPath(cookbookId, recipeId));
+function recipeRef(ownerId: string, recipeId: string) {
+  return doc(db, ...userRecipeDocPath(ownerId, recipeId));
 }
 
 function mapCookEvent(id: string, data: Record<string, unknown>): CookEvent {
@@ -56,10 +62,10 @@ function toTimestamp(value: Date | Timestamp): Timestamp {
 }
 
 /** Recompute denormalized timesCooked / lastCookedAt from cook events. */
-async function refreshCookStats(cookbookId: string, recipeId: string): Promise<void> {
-  const snaps = await getDocs(query(cooksCol(cookbookId, recipeId), orderBy('cookedAt', 'desc')));
+async function refreshCookStats(ownerId: string, recipeId: string): Promise<void> {
+  const snaps = await getDocs(query(cooksCol(ownerId, recipeId), orderBy('cookedAt', 'desc')));
   if (snaps.empty) {
-    await updateDoc(recipeRef(cookbookId, recipeId), {
+    await updateDoc(recipeRef(ownerId, recipeId), {
       timesCooked: 0,
       lastCookedAt: deleteField(),
       updatedAt: serverTimestamp(),
@@ -67,7 +73,7 @@ async function refreshCookStats(cookbookId: string, recipeId: string): Promise<v
     return;
   }
 
-  await updateDoc(recipeRef(cookbookId, recipeId), {
+  await updateDoc(recipeRef(ownerId, recipeId), {
     timesCooked: snaps.size,
     lastCookedAt: snaps.docs[0].data().cookedAt,
     updatedAt: serverTimestamp(),
@@ -75,11 +81,11 @@ async function refreshCookStats(cookbookId: string, recipeId: string): Promise<v
 }
 
 export function listenToCooks(
-  cookbookId: string,
+  ownerId: string,
   recipeId: string,
   callback: (cooks: CookEvent[], error?: Error) => void
 ): Unsubscribe {
-  const q = query(cooksCol(cookbookId, recipeId), orderBy('cookedAt', 'desc'));
+  const q = query(cooksCol(ownerId, recipeId), orderBy('cookedAt', 'desc'));
   return onSnapshot(
     q,
     (snapshot) => {
@@ -89,26 +95,26 @@ export function listenToCooks(
   );
 }
 
-export async function listCooks(cookbookId: string, recipeId: string): Promise<CookEvent[]> {
-  const snaps = await getDocs(query(cooksCol(cookbookId, recipeId), orderBy('cookedAt', 'desc')));
+export async function listCooks(ownerId: string, recipeId: string): Promise<CookEvent[]> {
+  const snaps = await getDocs(query(cooksCol(ownerId, recipeId), orderBy('cookedAt', 'desc')));
   return snaps.docs.map((d) => mapCookEvent(d.id, d.data() as Record<string, unknown>));
 }
 
 export async function logCook(
-  cookbookId: string,
+  ownerId: string,
   recipeId: string,
   input: LogCookInput = {}
 ): Promise<CookEvent> {
   const cookedAt = input.cookedAt ?? new Date();
   const note = input.note?.trim() || undefined;
 
-  const ref = await addDoc(cooksCol(cookbookId, recipeId), {
+  const ref = await addDoc(cooksCol(ownerId, recipeId), {
     cookedAt: toTimestamp(cookedAt),
     ...(note ? { note } : {}),
     createdAt: serverTimestamp(),
   });
 
-  await refreshCookStats(cookbookId, recipeId);
+  await refreshCookStats(ownerId, recipeId);
 
   return {
     id: ref.id,
@@ -118,7 +124,7 @@ export async function logCook(
 }
 
 export async function updateCook(
-  cookbookId: string,
+  ownerId: string,
   recipeId: string,
   cookId: string,
   input: UpdateCookInput
@@ -133,39 +139,47 @@ export async function updateCook(
   }
   if (Object.keys(patch).length === 0) return;
 
-  await updateDoc(doc(db, ...cookDocPath(cookbookId, recipeId, cookId)), patch);
+  await updateDoc(doc(db, ...userCookDocPath(ownerId, recipeId, cookId)), patch);
   if (input.cookedAt !== undefined) {
-    await refreshCookStats(cookbookId, recipeId);
+    await refreshCookStats(ownerId, recipeId);
   } else {
-    await updateDoc(recipeRef(cookbookId, recipeId), { updatedAt: serverTimestamp() });
+    await updateDoc(recipeRef(ownerId, recipeId), { updatedAt: serverTimestamp() });
   }
 }
 
-export async function deleteCook(
-  cookbookId: string,
-  recipeId: string,
-  cookId: string
-): Promise<void> {
-  await deleteDoc(doc(db, ...cookDocPath(cookbookId, recipeId, cookId)));
-  await refreshCookStats(cookbookId, recipeId);
+export async function deleteCook(ownerId: string, recipeId: string, cookId: string): Promise<void> {
+  await deleteDoc(doc(db, ...userCookDocPath(ownerId, recipeId, cookId)));
+  await refreshCookStats(ownerId, recipeId);
 }
 
 export async function setTopShelf(
-  cookbookId: string,
+  ownerId: string,
   recipeId: string,
   onTopShelf: boolean
 ): Promise<void> {
-  await updateDoc(recipeRef(cookbookId, recipeId), {
+  await updateDoc(recipeRef(ownerId, recipeId), {
     onTopShelf,
     updatedAt: serverTimestamp(),
   });
 }
 
-export async function countTopShelfRecipes(cookbookId: string): Promise<number> {
-  const q = query(
-    collection(db, ...recipesCollectionPath(cookbookId)),
-    where('onTopShelf', '==', true)
+export async function countTopShelfRecipes(ownerId: string, cookbookId: string): Promise<number> {
+  const seen = new Set<string>();
+  try {
+    const library = await getDocs(
+      query(
+        collection(db, ...userRecipesCollectionPath(ownerId)),
+        where('cookbookIds', 'array-contains', cookbookId),
+        where('onTopShelf', '==', true)
+      )
+    );
+    library.docs.forEach((snap) => seen.add(snap.id));
+  } catch (err) {
+    console.error(err);
+  }
+  const legacy = await getDocs(
+    query(collection(db, ...recipesCollectionPath(cookbookId)), where('onTopShelf', '==', true))
   );
-  const snaps = await getDocs(q);
-  return snaps.size;
+  legacy.docs.forEach((snap) => seen.add(snap.id));
+  return seen.size;
 }

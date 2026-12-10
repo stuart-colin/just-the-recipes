@@ -63,6 +63,7 @@ const RecipeMetaDetails = ({
             onClick={onDecrementServings}
             disabled={adjustedServings <= 1}
             aria-label="Decrease servings"
+            title="Decrease servings"
           >
             <Minus />
           </Button>
@@ -73,6 +74,7 @@ const RecipeMetaDetails = ({
             size="icon-sm"
             onClick={onIncrementServings}
             aria-label="Increase servings"
+            title="Increase servings"
           >
             <Plus />
           </Button>
@@ -83,6 +85,7 @@ const RecipeMetaDetails = ({
               size="icon-sm"
               onClick={onResetServings}
               aria-label="Reset servings"
+              title="Reset servings"
             >
               <RotateCcw />
             </Button>

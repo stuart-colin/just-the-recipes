@@ -7,11 +7,12 @@ import { addRecipeToCookbook } from '@/lib/recipeService';
 import type { RecipeInput } from '@/types';
 
 interface AddRecipeDialogContentProps {
+  ownerId: string;
   cookbookId: string;
   onClose: () => void;
 }
 
-const AddRecipeDialogContent = ({ cookbookId, onClose }: AddRecipeDialogContentProps) => {
+const AddRecipeDialogContent = ({ ownerId, cookbookId, onClose }: AddRecipeDialogContentProps) => {
   const [activeView, setActiveView] = useState<'url' | 'upload' | 'manual'>('url');
   const [submissionStatus, setSubmissionStatus] = useState<{
     message: string;
@@ -24,7 +25,7 @@ const AddRecipeDialogContent = ({ cookbookId, onClose }: AddRecipeDialogContentP
     setSubmissionStatus({ message: '', type: '' });
     setIsSubmitting(true);
     try {
-      await addRecipeToCookbook(cookbookId, recipeData);
+      await addRecipeToCookbook(ownerId, cookbookId, recipeData);
       setSubmissionStatus({ message: 'Recipe submitted successfully!', type: 'success' });
       onClose();
       return true;

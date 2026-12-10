@@ -11,6 +11,10 @@ import {
   serverTimestamp,
   limit,
   writeBatch,
+  runTransaction,
+  FirestoreError,
+  type DocumentSnapshot,
+  type QueryDocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db } from './firebase';
@@ -21,8 +25,20 @@ import {
   recipesCollectionPath,
   recipeDocPath,
   recipeBodyDocPath,
+  userRecipesCollectionPath,
+  userRecipeDocPath,
+  userRecipeBodyDocPath,
+  userCooksCollectionPath,
+  userCookDocPath,
+  COLLECTIONS,
 } from './firestorePaths';
 import { buildRecipeSearchText } from './recipeSearchText';
+import {
+  addCookbookMembership,
+  moveCookbookMembership,
+  normalizeCookbookIds,
+  removeCookbookMembership,
+} from './recipeMembership';
 import type { Recipe, RecipeInput, RecipeSummary } from '@/types';
 
 /** Fields stored on the parent recipe doc (list/search projection). */
@@ -38,7 +54,6 @@ const SUMMARY_KEYS = [
   'total_time',
   'images',
   'searchText',
-  'cookbookId',
   'timesCooked',
   'lastCookedAt',
   'onTopShelf',
@@ -56,7 +71,13 @@ const BODY_KEYS = [
   'inactive_time',
 ] as const;
 
-function recipesCol(cookbookId: string) {
+const COOK_BATCH = 400;
+
+function libraryCol(ownerId: string) {
+  return collection(db, ...userRecipesCollectionPath(ownerId));
+}
+
+function legacyCol(cookbookId: string) {
   return collection(db, ...recipesCollectionPath(cookbookId));
 }
 
@@ -68,10 +89,7 @@ function definedFields(data: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
-function pickKeys(
-  data: Record<string, unknown>,
-  keys: readonly string[]
-): Record<string, unknown> {
+function pickKeys(data: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const key of keys) {
     if (data[key] !== undefined) out[key] = data[key];
@@ -79,9 +97,26 @@ function pickKeys(
   return out;
 }
 
-function mapRecipeSummary(id: string, cookbookId: string, data: Record<string, unknown>): RecipeSummary {
+function legacyKey(cookbookId: string, recipeId: string): string {
+  return `${cookbookId}/${recipeId}`;
+}
+
+function collisionId(recipeId: string, cookbookId: string): string {
+  return `${recipeId}__${cookbookId}`;
+}
+
+function mapRecipeSummary(
+  id: string,
+  data: Record<string, unknown>,
+  viewingCookbookId?: string
+): RecipeSummary {
+  const cookbookIds = normalizeCookbookIds(data.cookbookIds);
+  const storedCookbookId = typeof data.cookbookId === 'string' ? data.cookbookId : undefined;
+  const cookbookId = viewingCookbookId || cookbookIds[0] || storedCookbookId;
   return {
     id,
+    ownerId: typeof data.ownerId === 'string' ? data.ownerId : undefined,
+    cookbookIds: cookbookIds.length ? cookbookIds : cookbookId ? [cookbookId] : [],
     cookbookId,
     title: String(data.title || data.name || 'Untitled Recipe'),
     name: typeof data.name === 'string' ? data.name : undefined,
@@ -103,34 +138,74 @@ function mapRecipeSummary(id: string, cookbookId: string, data: Record<string, u
 
 function mapRecipe(
   id: string,
-  cookbookId: string,
   summary: Record<string, unknown>,
-  body: Record<string, unknown> = {}
+  body: Record<string, unknown> = {},
+  viewingCookbookId?: string
 ): Recipe {
   const data = { ...summary, ...body };
+  const card = mapRecipeSummary(id, data, viewingCookbookId);
   return {
-    ...(data as Omit<Recipe, 'id' | 'cookbookId' | 'title' | 'slug'>),
-    id,
-    cookbookId,
-    title: String(data.title || data.name || 'Untitled Recipe'),
-    slug: String(data.slug || id),
+    ...(data as Omit<Recipe, 'id' | 'cookbookId' | 'cookbookIds' | 'ownerId' | 'title' | 'slug'>),
+    ...card,
+    title: card.title,
+    slug: card.slug,
   };
 }
 
-async function uniqueSlug(cookbookId: string, baseSlug: string): Promise<string> {
+function recipeToInput(recipe: Recipe): RecipeInput {
+  const input: RecipeInput = { title: recipe.title || recipe.name || 'Untitled Recipe' };
+  if (recipe.author) input.author = recipe.author;
+  if (recipe.name) input.name = recipe.name;
+  if (recipe.description) input.description = recipe.description;
+  if (recipe.source) input.source = recipe.source;
+  if (recipe.prep_time) input.prep_time = recipe.prep_time;
+  if (recipe.cook_time) input.cook_time = recipe.cook_time;
+  if (recipe.inactive_time) input.inactive_time = recipe.inactive_time;
+  if (recipe.total_time) input.total_time = recipe.total_time;
+  if (recipe.servings != null) input.servings = recipe.servings;
+  if (recipe.serving_size) input.serving_size = recipe.serving_size;
+  if (recipe.calories_per_serving != null) input.calories_per_serving = recipe.calories_per_serving;
+  if (recipe.categories?.length) input.categories = recipe.categories;
+  if (recipe.notes?.length) input.notes = recipe.notes;
+  if (recipe.images) input.images = recipe.images;
+  if (recipe.ingredients?.length) input.ingredients = recipe.ingredients;
+  if (recipe.instructions?.length) input.instructions = recipe.instructions;
+  if (recipe.slug) input.slug = recipe.slug;
+  return input;
+}
+
+async function uniqueSlug(ownerId: string, cookbookId: string, baseSlug: string): Promise<string> {
   let candidate = baseSlug || `recipe-${Date.now()}`;
   let attempt = 0;
   while (attempt < 50) {
-    const snap = await getDoc(doc(db, ...recipeDocPath(cookbookId, candidate)));
-    if (!snap.exists()) {
-      const q = query(recipesCol(cookbookId), where('slug', '==', candidate), limit(1));
-      const bySlug = await getDocs(q);
-      if (bySlug.empty) return candidate;
-    }
+    if (!(await slugTaken(ownerId, cookbookId, candidate))) return candidate;
     attempt += 1;
     candidate = `${baseSlug}-${attempt + 1}`;
   }
   return `${baseSlug}-${Date.now()}`;
+}
+
+async function slugTaken(ownerId: string, cookbookId: string, candidate: string): Promise<boolean> {
+  const legacyDoc = await getDoc(doc(db, ...recipeDocPath(cookbookId, candidate)));
+  if (legacyDoc.exists()) return true;
+  const legacyQuery = query(legacyCol(cookbookId), where('slug', '==', candidate), limit(1));
+  if (!(await getDocs(legacyQuery)).empty) return true;
+
+  const byId = await getDoc(doc(db, ...userRecipeDocPath(ownerId, candidate)));
+  if (byId.exists()) return true;
+
+  try {
+    const libraryQuery = query(
+      libraryCol(ownerId),
+      where('cookbookIds', 'array-contains', cookbookId),
+      where('slug', '==', candidate),
+      limit(1)
+    );
+    return !(await getDocs(libraryQuery)).empty;
+  } catch (err) {
+    console.error('Slug lookup failed', err);
+    return false;
+  }
 }
 
 function sanitizeRecipePayload(input: RecipeInput): Record<string, unknown> {
@@ -160,57 +235,231 @@ function sanitizeRecipePayload(input: RecipeInput): Record<string, unknown> {
   };
 }
 
-/**
- * Live card/search list. Parent docs should only hold summary fields;
- * run `npm run backfill:search-text` once to strip bodies from existing recipes.
- */
-export function listenToCookbookRecipes(
-  cookbookId: string,
-  callback: (recipes: RecipeSummary[], error?: Error) => void
+function mergeRecipeLists(
+  library: RecipeSummary[],
+  legacy: RecipeSummary[]
+): RecipeSummary[] {
+  const byId = new Map<string, RecipeSummary>();
+  for (const recipe of legacy) byId.set(recipe.id, recipe);
+  for (const recipe of library) byId.set(recipe.id, recipe);
+  return [...byId.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** How many account recipes include each cookbook. A shared recipe counts in every book. */
+export function listenToOwnedRecipeCounts(
+  ownerId: string,
+  callback: (counts: Record<string, number>, error?: Error) => void
 ): Unsubscribe {
-  const q = query(recipesCol(cookbookId), orderBy('title'));
   return onSnapshot(
-    q,
+    collection(db, ...userRecipesCollectionPath(ownerId)),
     (snapshot) => {
-      const recipes = snapshot.docs.map((d) =>
-        mapRecipeSummary(d.id, cookbookId, d.data() as Record<string, unknown>)
-      );
-      callback(recipes);
+      const counts: Record<string, number> = {};
+      for (const snap of snapshot.docs) {
+        for (const cookbookId of normalizeCookbookIds(snap.data().cookbookIds)) {
+          counts[cookbookId] = (counts[cookbookId] ?? 0) + 1;
+        }
+      }
+      callback(counts);
     },
-    (error) => callback([], error)
+    (error) => callback({}, error)
   );
 }
 
-export async function getRecipeBySlug(cookbookId: string, slug: string): Promise<Recipe | null> {
-  if (!slug) return null;
+/**
+ * Live card list for one cookbook. Library recipes are the shared instance.
+ * Older copies still stored under the cookbook are included until migration finishes.
+ */
+export function listenToCookbookRecipes(
+  ownerId: string,
+  cookbookId: string,
+  callback: (recipes: RecipeSummary[], error?: Error) => void
+): Unsubscribe {
+  let library: RecipeSummary[] = [];
+  let legacy: RecipeSummary[] = [];
+  let libraryReady = !ownerId;
+  let legacyReady = false;
+  let libraryError: Error | undefined;
+  let legacyError: Error | undefined;
 
+  const emit = () => {
+    const merged = mergeRecipeLists(library, legacy);
+    const settled = libraryReady && legacyReady;
+    // Paint whichever copy arrives first. An empty list waits until both have answered.
+    if (!settled && merged.length === 0) return;
+    const error = settled && merged.length === 0 ? libraryError ?? legacyError : undefined;
+    callback(merged, error);
+  };
+
+  const unsubLibrary = ownerId
+    ? onSnapshot(
+        query(
+          libraryCol(ownerId),
+          where('cookbookIds', 'array-contains', cookbookId),
+          orderBy('title')
+        ),
+        (snapshot) => {
+          library = snapshot.docs.map((d) =>
+            mapRecipeSummary(d.id, d.data() as Record<string, unknown>, cookbookId)
+          );
+          libraryError = undefined;
+          libraryReady = true;
+          emit();
+        },
+        (error) => {
+          library = [];
+          libraryError = error;
+          libraryReady = true;
+          emit();
+        }
+      )
+    : () => {};
+
+  const unsubLegacy = onSnapshot(
+    query(legacyCol(cookbookId), orderBy('title')),
+    (snapshot) => {
+      legacy = snapshot.docs.map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        return mapRecipeSummary(
+          d.id,
+          { ...data, ownerId: ownerId || data.ownerId, cookbookIds: [cookbookId] },
+          cookbookId
+        );
+      });
+      legacyError = undefined;
+      legacyReady = true;
+      emit();
+    },
+    (error) => {
+      legacy = [];
+      legacyError = error;
+      legacyReady = true;
+      emit();
+    }
+  );
+
+  return () => {
+    unsubLibrary();
+    unsubLegacy();
+  };
+}
+
+async function recipeFromSummarySnap(
+  ownerId: string,
+  summarySnap: DocumentSnapshot,
+  viewingCookbookId?: string
+): Promise<Recipe | null> {
+  if (!summarySnap.exists()) return null;
+  const bodySnap = await getDoc(doc(db, ...userRecipeBodyDocPath(ownerId, summarySnap.id)));
+  const body = bodySnap.exists() ? (bodySnap.data() as Record<string, unknown>) : {};
+  return mapRecipe(
+    summarySnap.id,
+    summarySnap.data() as Record<string, unknown>,
+    body,
+    viewingCookbookId
+  );
+}
+
+async function readRecipeDoc(
+  ownerId: string,
+  recipeId: string,
+  viewingCookbookId?: string
+): Promise<Recipe | null> {
+  const summarySnap = await getDoc(doc(db, ...userRecipeDocPath(ownerId, recipeId)));
+  return recipeFromSummarySnap(ownerId, summarySnap, viewingCookbookId);
+}
+
+async function readLegacyRecipe(cookbookId: string, slug: string, ownerId: string): Promise<Recipe | null> {
   let summarySnap = await getDoc(doc(db, ...recipeDocPath(cookbookId, slug)));
   if (!summarySnap.exists()) {
-    const q = query(recipesCol(cookbookId), where('slug', '==', slug), limit(1));
-    const bySlug = await getDocs(q);
+    const bySlug = await getDocs(query(legacyCol(cookbookId), where('slug', '==', slug), limit(1)));
     if (bySlug.empty) return null;
     summarySnap = bySlug.docs[0];
   }
-
   const summary = summarySnap.data() as Record<string, unknown>;
   const bodySnap = await getDoc(doc(db, ...recipeBodyDocPath(cookbookId, summarySnap.id)));
   const body = bodySnap.exists() ? (bodySnap.data() as Record<string, unknown>) : {};
-
-  // Legacy docs may still carry body fields on the parent until backfill runs.
-  return mapRecipe(summarySnap.id, cookbookId, summary, body);
+  return mapRecipe(
+    summarySnap.id,
+    { ...summary, ownerId, cookbookIds: [cookbookId] },
+    body,
+    cookbookId
+  );
 }
 
-export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput): Promise<Recipe> {
+function isPermissionDenied(err: unknown): boolean {
+  return err instanceof FirestoreError && err.code === 'permission-denied';
+}
+
+/** Shared-library lookup. A denied read means the rules for that folder are not active yet. */
+async function findLibraryRecipe(
+  ownerId: string,
+  cookbookId: string,
+  slug: string
+): Promise<Recipe | null> {
+  const directIds = [slug, collisionId(slug, cookbookId)];
+  for (const recipeId of directIds) {
+    const byId = await getDoc(doc(db, ...userRecipeDocPath(ownerId, recipeId)));
+    if (byId.exists() && normalizeCookbookIds(byId.data()?.cookbookIds).includes(cookbookId)) {
+      return recipeFromSummarySnap(ownerId, byId, cookbookId);
+    }
+  }
+
+  try {
+    const matches = await getDocs(
+      query(
+        libraryCol(ownerId),
+        where('cookbookIds', 'array-contains', cookbookId),
+        where('slug', '==', slug),
+        limit(1)
+      )
+    );
+    if (!matches.empty) {
+      return recipeFromSummarySnap(ownerId, matches.docs[0], cookbookId);
+    }
+  } catch (err) {
+    if (isPermissionDenied(err)) throw err;
+    console.error('Library recipe lookup failed', err);
+  }
+
+  return null;
+}
+
+export async function getRecipeBySlug(
+  ownerId: string,
+  cookbookId: string,
+  slug: string
+): Promise<Recipe | null> {
+  if (!slug) return null;
+
+  if (ownerId) {
+    try {
+      const library = await findLibraryRecipe(ownerId, cookbookId, slug);
+      if (library) return library;
+    } catch (err) {
+      if (!isPermissionDenied(err)) throw err;
+    }
+  }
+
+  return readLegacyRecipe(cookbookId, slug, ownerId);
+}
+
+export async function addRecipeToCookbook(
+  ownerId: string,
+  cookbookId: string,
+  input: RecipeInput
+): Promise<Recipe> {
   const payload = sanitizeRecipePayload(input);
   const title = String(payload.title);
   const baseSlug = slugify(String(payload.slug || title));
-  const slug = await uniqueSlug(cookbookId, baseSlug);
+  const slug = await uniqueSlug(ownerId, cookbookId, baseSlug);
+  const ref = doc(libraryCol(ownerId), slug);
 
   const summary = {
     ...pickKeys(payload, SUMMARY_KEYS),
     title,
     slug,
-    cookbookId,
+    ownerId,
+    cookbookIds: [cookbookId],
     timesCooked: 0,
     onTopShelf: false,
     createdAt: serverTimestamp(),
@@ -218,25 +467,25 @@ export async function addRecipeToCookbook(cookbookId: string, input: RecipeInput
   };
   const body = pickKeys(payload, BODY_KEYS);
 
-  await setDoc(doc(db, ...recipeDocPath(cookbookId, slug)), summary);
-  await setDoc(doc(db, ...recipeBodyDocPath(cookbookId, slug)), body);
+  await setDoc(ref, summary);
+  await setDoc(doc(db, ...userRecipeBodyDocPath(ownerId, ref.id)), body);
 
-  return mapRecipe(slug, cookbookId, summary, body);
+  return mapRecipe(ref.id, summary, body, cookbookId);
 }
 
-/** Owner-only in rules. Keeps the document id, slug, cook stats, and cook notes. */
+/** Owner-only. Keeps membership, cook stats, and cook notes. */
 export async function updateRecipeInCookbook(
+  ownerId: string,
   cookbookId: string,
   recipeId: string,
   input: RecipeInput
 ): Promise<Recipe> {
+  const id = await ensureLibraryRecipe(ownerId, cookbookId, recipeId);
   const payload = sanitizeRecipePayload(input);
   const title = String(payload.title);
-  const recipeRef = doc(db, ...recipeDocPath(cookbookId, recipeId));
+  const recipeRef = doc(db, ...userRecipeDocPath(ownerId, id));
   const existing = await getDoc(recipeRef);
-  if (!existing.exists()) {
-    throw new Error('Recipe not found.');
-  }
+  if (!existing.exists()) throw new Error('Recipe not found.');
   const prev = existing.data();
   const images =
     payload.images && typeof payload.images === 'object'
@@ -246,8 +495,10 @@ export async function updateRecipeInCookbook(
     ...pickKeys(payload, SUMMARY_KEYS),
     ...(images ? { images } : {}),
     title,
-    slug: String(prev.slug || recipeId),
-    cookbookId,
+    slug: String(prev.slug || id),
+    ownerId,
+    cookbookIds: normalizeCookbookIds(prev.cookbookIds),
+    legacyKeys: prev.legacyKeys,
     timesCooked: typeof prev.timesCooked === 'number' ? prev.timesCooked : 0,
     onTopShelf: prev.onTopShelf === true,
     createdAt: prev.createdAt,
@@ -257,24 +508,255 @@ export async function updateRecipeInCookbook(
   const body = definedFields(pickKeys(payload, BODY_KEYS));
 
   await setDoc(recipeRef, summary);
-  await setDoc(doc(db, ...recipeBodyDocPath(cookbookId, recipeId)), body);
+  await setDoc(doc(db, ...userRecipeBodyDocPath(ownerId, id)), body);
 
-  return mapRecipe(recipeId, cookbookId, { ...summary, updatedAt: new Date() }, body);
+  return mapRecipe(id, { ...summary, updatedAt: new Date() }, body, cookbookId);
 }
 
-/** Owner-only in rules. Removes cook notes and the recipe body, then the recipe. */
-export async function deleteRecipeFromCookbook(cookbookId: string, recipeId: string): Promise<void> {
-  const cooks = await getDocs(collection(db, ...cooksCollectionPath(cookbookId, recipeId)));
-  const chunkSize = 450;
-  const cookRefs = cooks.docs.map((snap) => snap.ref);
-  for (let index = 0; index < cookRefs.length; index += chunkSize) {
+async function deleteCookDocs(ownerId: string, recipeId: string, legacyCookbookId?: string): Promise<void> {
+  const groups = [collection(db, ...userCooksCollectionPath(ownerId, recipeId))];
+  if (legacyCookbookId) groups.push(collection(db, ...cooksCollectionPath(legacyCookbookId, recipeId)));
+  for (const group of groups) {
+    const cooks = await getDocs(group);
+    const refs = cooks.docs.map((snap) => snap.ref);
+    for (let index = 0; index < refs.length; index += COOK_BATCH) {
+      const batch = writeBatch(db);
+      refs.slice(index, index + COOK_BATCH).forEach((ref) => batch.delete(ref));
+      if (refs.length) await batch.commit();
+    }
+  }
+}
+
+/** Deletes the shared recipe from every cookbook, including cook notes. */
+export async function deleteRecipe(
+  ownerId: string,
+  cookbookId: string,
+  recipeId: string
+): Promise<void> {
+  const id = await ensureLibraryRecipe(ownerId, cookbookId, recipeId);
+  await deleteCookDocs(ownerId, id);
+  const batch = writeBatch(db);
+  batch.delete(doc(db, ...userRecipeBodyDocPath(ownerId, id)));
+  batch.delete(doc(db, ...userRecipeDocPath(ownerId, id)));
+  await batch.commit();
+}
+
+/**
+ * Drops the recipe from one cookbook. Deletes it only when that was the last cookbook.
+ */
+export async function removeRecipeFromCookbook(
+  ownerId: string,
+  cookbookId: string,
+  recipeId: string
+): Promise<'removed' | 'deleted'> {
+  const id = await ensureLibraryRecipe(ownerId, cookbookId, recipeId);
+  const ref = doc(db, ...userRecipeDocPath(ownerId, id));
+  const outcome = await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Recipe not found.');
+    const next = removeCookbookMembership(normalizeCookbookIds(snap.data().cookbookIds), cookbookId);
+    if (next === null) return 'deleted' as const;
+    tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
+    return 'removed' as const;
+  });
+  if (outcome === 'deleted') {
+    await deleteCookDocs(ownerId, id);
     const batch = writeBatch(db);
-    cookRefs.slice(index, index + chunkSize).forEach((ref) => batch.delete(ref));
+    batch.delete(doc(db, ...userRecipeBodyDocPath(ownerId, id)));
+    batch.delete(ref);
     await batch.commit();
   }
+  return outcome;
+}
 
-  const batch = writeBatch(db);
-  batch.delete(doc(db, ...recipeBodyDocPath(cookbookId, recipeId)));
-  batch.delete(doc(db, ...recipeDocPath(cookbookId, recipeId)));
-  await batch.commit();
+/** Puts this same recipe in another cookbook you own. History stays on the one recipe. */
+export async function linkRecipeToCookbook(
+  ownerId: string,
+  fromCookbookId: string,
+  recipeId: string,
+  toCookbookId: string
+): Promise<Recipe> {
+  const id = await ensureLibraryRecipe(ownerId, fromCookbookId, recipeId);
+  const ref = doc(db, ...userRecipeDocPath(ownerId, id));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Recipe not found.');
+    const next = addCookbookMembership(normalizeCookbookIds(snap.data().cookbookIds), toCookbookId);
+    tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
+  });
+  const recipe = await readRecipeDoc(ownerId, id, fromCookbookId);
+  if (!recipe) throw new Error('Recipe not found.');
+  return recipe;
+}
+
+/** Moves the same recipe out of one cookbook and into another. */
+export async function moveRecipeToCookbook(
+  ownerId: string,
+  fromCookbookId: string,
+  recipeId: string,
+  toCookbookId: string
+): Promise<Recipe> {
+  const id = await ensureLibraryRecipe(ownerId, fromCookbookId, recipeId);
+  const ref = doc(db, ...userRecipeDocPath(ownerId, id));
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error('Recipe not found.');
+    const next = moveCookbookMembership(
+      normalizeCookbookIds(snap.data().cookbookIds),
+      fromCookbookId,
+      toCookbookId
+    );
+    tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
+  });
+  const recipe = await readRecipeDoc(ownerId, id, toCookbookId);
+  if (!recipe) throw new Error('Recipe not found.');
+  return recipe;
+}
+
+/** A friend's saved copy. New recipe, no cook history. */
+export async function saveRecipeCopy(
+  destOwnerId: string,
+  destCookbookId: string,
+  source: Recipe
+): Promise<Recipe> {
+  const input = recipeToInput(source);
+  delete input.slug;
+  return addRecipeToCookbook(destOwnerId, destCookbookId, input);
+}
+
+async function copySubcollection(
+  snaps: QueryDocumentSnapshot[],
+  writeRef: (id: string) => ReturnType<typeof doc>
+): Promise<void> {
+  for (let index = 0; index < snaps.length; index += COOK_BATCH) {
+    const batch = writeBatch(db);
+    snaps.slice(index, index + COOK_BATCH).forEach((snap) => {
+      batch.set(writeRef(snap.id), snap.data());
+    });
+    if (snaps.length) await batch.commit();
+  }
+}
+
+/**
+ * Moves a cookbook-nested recipe into the owner's library without forking it.
+ * Returns the library id. Safe to run more than once.
+ */
+async function migrateLegacySnapshot(
+  ownerId: string,
+  cookbookId: string,
+  legacySnap: DocumentSnapshot
+): Promise<string | null> {
+  if (!legacySnap.exists()) return null;
+  const legacyId = legacySnap.id;
+  const key = legacyKey(cookbookId, legacyId);
+  const data = legacySnap.data() as Record<string, unknown>;
+  const primaryRef = doc(db, ...userRecipeDocPath(ownerId, legacyId));
+  const primary = await getDoc(primaryRef);
+  const primaryKeys = Array.isArray(primary.data()?.legacyKeys)
+    ? (primary.data()?.legacyKeys as unknown[])
+    : [];
+
+  let targetId = legacyId;
+  let targetExists = primary.exists();
+  if (primary.exists() && !primaryKeys.includes(key)) {
+    targetId = collisionId(legacyId, cookbookId);
+    targetExists = (await getDoc(doc(db, ...userRecipeDocPath(ownerId, targetId)))).exists();
+  }
+
+  const targetRef = doc(db, ...userRecipeDocPath(ownerId, targetId));
+  const targetSnap = targetExists ? await getDoc(targetRef) : null;
+  const targetKeys = Array.isArray(targetSnap?.data()?.legacyKeys)
+    ? (targetSnap?.data()?.legacyKeys as unknown[])
+    : [];
+  // The live site still lists cookbooks/{id}/recipes. Leave that copy in place.
+  if (targetExists && targetKeys.includes(key)) return targetId;
+
+  if (!targetExists) {
+    const rest = { ...data };
+    delete rest.cookbookId;
+    const existingKeys = targetId === legacyId ? primaryKeys : [];
+    await setDoc(targetRef, {
+      ...rest,
+      ownerId,
+      slug: String(data.slug || legacyId),
+      cookbookIds: [cookbookId],
+      legacyKeys: [...existingKeys.filter((item) => typeof item === 'string'), key],
+    });
+  }
+
+  const bodySnap = await getDoc(doc(db, ...recipeBodyDocPath(cookbookId, legacyId)));
+  if (bodySnap.exists()) {
+    const bodyRef = doc(db, ...userRecipeBodyDocPath(ownerId, targetId));
+    if (!(await getDoc(bodyRef)).exists()) await setDoc(bodyRef, bodySnap.data());
+  }
+  const cooks = await getDocs(collection(db, ...cooksCollectionPath(cookbookId, legacyId)));
+  await copySubcollection(cooks.docs, (cookId) => doc(db, ...userCookDocPath(ownerId, targetId, cookId)));
+
+  return targetId;
+}
+
+/** Makes sure edits land on the shared library recipe, migrating an older copy first. */
+export async function ensureLibraryRecipe(
+  ownerId: string,
+  cookbookId: string,
+  recipeId: string
+): Promise<string> {
+  const direct = await getDoc(doc(db, ...userRecipeDocPath(ownerId, recipeId)));
+  const legacySnap = await getDoc(doc(db, ...recipeDocPath(cookbookId, recipeId)));
+  if (legacySnap.exists()) {
+    await migrateLegacySnapshot(ownerId, cookbookId, legacySnap);
+  }
+  if (direct.exists()) return recipeId;
+  const migrated = await getDoc(doc(db, ...userRecipeDocPath(ownerId, collisionId(recipeId, cookbookId))));
+  if (migrated.exists()) return migrated.id;
+  const again = await getDoc(doc(db, ...userRecipeDocPath(ownerId, recipeId)));
+  if (again.exists()) return recipeId;
+  throw new Error('Recipe not found.');
+}
+
+const cookbookMigrations = new Map<string, Promise<void>>();
+
+/** Copies this cookbook's older nested recipes into the owner's library. */
+export function migrateCookbookRecipes(ownerId: string, cookbookId: string): Promise<void> {
+  const key = `${ownerId}/${cookbookId}`;
+  const existing = cookbookMigrations.get(key);
+  if (existing) return existing;
+  const job = (async () => {
+    let libraryDocs;
+    try {
+      libraryDocs = await getDocs(
+        query(libraryCol(ownerId), where('cookbookIds', 'array-contains', cookbookId))
+      );
+    } catch (err) {
+      console.error('Skipping recipe migration until the cookbook list query is ready', err);
+      return;
+    }
+    const copied = new Set<string>();
+    for (const libraryDoc of libraryDocs.docs) {
+      const keys = libraryDoc.data().legacyKeys;
+      if (!Array.isArray(keys)) continue;
+      for (const item of keys) {
+        if (typeof item === 'string') copied.add(item);
+      }
+    }
+    const snaps = await getDocs(collection(db, ...recipesCollectionPath(cookbookId)));
+    for (const snap of snaps.docs) {
+      if (copied.has(legacyKey(cookbookId, snap.id))) continue;
+      await migrateLegacySnapshot(ownerId, cookbookId, snap);
+    }
+  })().finally(() => {
+    cookbookMigrations.delete(key);
+  });
+  cookbookMigrations.set(key, job);
+  return job;
+}
+
+/** Migrates every cookbook the signed-in person owns. */
+export async function migrateOwnedRecipes(ownerId: string): Promise<void> {
+  const books = await getDocs(
+    query(collection(db, COLLECTIONS.cookbooks), where('ownerId', '==', ownerId))
+  );
+  for (const book of books.docs) {
+    await migrateCookbookRecipes(ownerId, book.id);
+  }
 }

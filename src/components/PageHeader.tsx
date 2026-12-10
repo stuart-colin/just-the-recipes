@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 
 interface PageHeaderProps {
-  title?: string;
+  title?: ReactNode;
   subtitle?: ReactNode;
   backTo?: string;
   backLabel?: string;
@@ -30,7 +30,7 @@ export function PageHeader({
           : 'flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3'
       }
     >
-      <div className={centered ? undefined : 'min-w-0'}>
+      <div className={centered ? undefined : 'min-w-0 flex-1'}>
         {backTo && (
           <Button asChild variant="ghost" size="sm" className={title || subtitle ? 'mb-1 -ml-2' : '-ml-2'}>
             <Link to={backTo}>← {backLabel}</Link>
@@ -39,7 +39,11 @@ export function PageHeader({
         {eyebrow && (
           <p className="text-xs uppercase tracking-wide text-muted-foreground mb-1">{eyebrow}</p>
         )}
-        {title && <h2 className="text-2xl font-semibold">{title}</h2>}
+        {typeof title === 'string' ? (
+          <h2 className="text-2xl font-semibold">{title}</h2>
+        ) : (
+          title
+        )}
         {subtitle && <div className="text-sm text-muted-foreground mt-1">{subtitle}</div>}
       </div>
       {actions && (

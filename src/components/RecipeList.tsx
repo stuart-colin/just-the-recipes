@@ -1,3 +1,4 @@
+import { type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Card,
@@ -17,21 +18,37 @@ interface RecipeListProps {
   recipeHref: (recipe: RecipeSummary) => string;
   /** Owner cookbook list shows cook journal badges; share views hide them. */
   showCookMeta?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (recipeId: string) => void;
 }
 
-const RecipeList = ({ recipes, recipeHref, showCookMeta = true }: RecipeListProps) => {
+const RecipeList = ({
+  recipes,
+  recipeHref,
+  showCookMeta = true,
+  selectedIds,
+  onToggleSelect,
+}: RecipeListProps) => {
   const renderedRecipes = recipes.map((recipe) => {
     const displayTitle = recipeDisplayTitle(recipe);
     const timesCooked = typeof recipe.timesCooked === 'number' ? recipe.timesCooked : 0;
     const href = recipeHref(recipe);
+    const selected = selectedIds?.has(recipe.id) ?? false;
 
-    return (
-      <Link
-        key={recipe.id}
-        to={href}
-        className="block cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Card className="hover:shadow-md transition-shadow gap-0 p-0 h-full">
+    const toggleFromKey = (event: KeyboardEvent<HTMLDivElement>) => {
+      if (!onToggleSelect) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onToggleSelect(recipe.id);
+      }
+    };
+
+    const card = (
+        <Card
+          className={`hover:shadow-md transition-shadow gap-0 p-0 h-full ${
+            selected ? 'ring-2 ring-primary' : ''
+          }`}
+        >
           <CardHeader className="p-0">
             {recipe?.images?.main && (
               <img
@@ -44,11 +61,26 @@ const RecipeList = ({ recipes, recipeHref, showCookMeta = true }: RecipeListProp
               />
             )}
           </CardHeader>
+          {onToggleSelect && (
+            <div className="flex items-center gap-2 px-3 pt-3">
+              <input
+                type="checkbox"
+                checked={selected}
+                readOnly
+                tabIndex={-1}
+                className="size-4 accent-primary pointer-events-none"
+                aria-hidden
+              />
+              <span className="text-xs text-muted-foreground">{selected ? 'Selected' : 'Select'}</span>
+            </div>
+          )}
           <CardContent className="p-3">
             <div className="flex items-start justify-between gap-2 mb-1">
               <CardTitle className="text-xl font-semibold">{displayTitle}</CardTitle>
               {showCookMeta && recipe.onTopShelf && (
-                <Bookmark className="size-4 shrink-0 mt-1 fill-current" aria-label="Top Shelf" />
+                <span title="Top Shelf">
+                  <Bookmark className="size-4 shrink-0 mt-1 fill-current" aria-label="Top Shelf" />
+                </span>
               )}
             </div>
             <div className="flex items-center justify-between mb-2 gap-2">
@@ -98,6 +130,32 @@ const RecipeList = ({ recipes, recipeHref, showCookMeta = true }: RecipeListProp
             </CardFooter>
           )}
         </Card>
+    );
+
+    if (onToggleSelect) {
+      return (
+        <div
+          key={recipe.id}
+          role="checkbox"
+          aria-checked={selected}
+          aria-label={displayTitle}
+          tabIndex={0}
+          onClick={() => onToggleSelect(recipe.id)}
+          onKeyDown={toggleFromKey}
+          className="block cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {card}
+        </div>
+      );
+    }
+
+    return (
+      <Link
+        key={recipe.id}
+        to={href}
+        className="block cursor-pointer rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {card}
       </Link>
     );
   });

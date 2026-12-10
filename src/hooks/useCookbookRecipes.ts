@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { listenToCookbookRecipes } from '@/lib/recipeService';
 import type { RecipeSummary } from '@/types';
 
-export function useCookbookRecipes(cookbookId: string | undefined) {
+export function useCookbookRecipes(ownerId: string | undefined, cookbookId: string | undefined) {
   const [recipes, setRecipes] = useState<RecipeSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function useCookbookRecipes(cookbookId: string | undefined) {
 
     setLoading(true);
     setError(null);
-    const unsub = listenToCookbookRecipes(cookbookId, (next, err) => {
+    const unsub = listenToCookbookRecipes(ownerId ?? '', cookbookId, (next, err) => {
       if (err) {
         setError(err.message);
         setRecipes([]);
@@ -28,7 +28,7 @@ export function useCookbookRecipes(cookbookId: string | undefined) {
       setLoading(false);
     });
     return () => unsub();
-  }, [cookbookId]);
+  }, [ownerId, cookbookId]);
 
   return { recipes, loading, error };
 }

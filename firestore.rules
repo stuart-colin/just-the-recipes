@@ -26,11 +26,86 @@ service cloud.firestore {
       return getAfter(/databases/$(database)/documents/shares/$(code)).data;
     }
 
+    function cookbookOwner(cookbookId) {
+      return get(/databases/$(database)/documents/cookbooks/$(cookbookId)).data.ownerId;
+    }
+
+    function cookbookIsUnlisted(cookbookId) {
+      return get(/databases/$(database)/documents/cookbooks/$(cookbookId)).data.visibility == 'unlisted';
+    }
+
+    // A recipe belongs to at most 8 cookbooks so these checks stay within the get() limit.
+    function membershipOwned(ids, uid) {
+      return ids is list
+        && ids.size() > 0
+        && ids.size() <= 8
+        && ids[0] is string
+        && cookbookOwner(ids[0]) == uid
+        && (ids.size() < 2 || (ids[1] is string && cookbookOwner(ids[1]) == uid))
+        && (ids.size() < 3 || (ids[2] is string && cookbookOwner(ids[2]) == uid))
+        && (ids.size() < 4 || (ids[3] is string && cookbookOwner(ids[3]) == uid))
+        && (ids.size() < 5 || (ids[4] is string && cookbookOwner(ids[4]) == uid))
+        && (ids.size() < 6 || (ids[5] is string && cookbookOwner(ids[5]) == uid))
+        && (ids.size() < 7 || (ids[6] is string && cookbookOwner(ids[6]) == uid))
+        && (ids.size() < 8 || (ids[7] is string && cookbookOwner(ids[7]) == uid));
+    }
+
+    function membershipShared(ids) {
+      return ids is list
+        && ids.size() > 0
+        && ids.size() <= 8
+        && (
+          (ids[0] is string && cookbookIsUnlisted(ids[0]))
+          || (ids.size() > 1 && ids[1] is string && cookbookIsUnlisted(ids[1]))
+          || (ids.size() > 2 && ids[2] is string && cookbookIsUnlisted(ids[2]))
+          || (ids.size() > 3 && ids[3] is string && cookbookIsUnlisted(ids[3]))
+          || (ids.size() > 4 && ids[4] is string && cookbookIsUnlisted(ids[4]))
+          || (ids.size() > 5 && ids[5] is string && cookbookIsUnlisted(ids[5]))
+          || (ids.size() > 6 && ids[6] is string && cookbookIsUnlisted(ids[6]))
+          || (ids.size() > 7 && ids[7] is string && cookbookIsUnlisted(ids[7]))
+        );
+    }
+
+    function userRecipe(uid, recipeId) {
+      return get(/databases/$(database)/documents/users/$(uid)/recipes/$(recipeId)).data;
+    }
+
     match /users/{uid} {
       allow read, write: if isOwner(uid);
 
       match /toMake/{itemId} {
         allow read, write: if isOwner(uid);
+      }
+
+      // One recipe shared across this person's cookbooks. Someone else can read it
+      // when it sits in an unlisted cookbook; saving a copy writes their own recipe.
+      match /recipes/{recipeId} {
+        allow read: if isOwner(uid) || membershipShared(resource.data.cookbookIds);
+        allow create: if isOwner(uid)
+          && request.resource.data.ownerId == uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.slug is string
+          && request.resource.data.slug.size() > 0
+          && membershipOwned(request.resource.data.cookbookIds, uid);
+        allow update: if isOwner(uid)
+          && request.resource.data.ownerId == uid
+          && request.resource.data.title is string
+          && request.resource.data.title.size() > 0
+          && request.resource.data.slug is string
+          && request.resource.data.slug.size() > 0
+          && membershipOwned(request.resource.data.cookbookIds, uid);
+        allow delete: if isOwner(uid);
+
+        match /body/{bodyId} {
+          allow read: if isOwner(uid) || membershipShared(userRecipe(uid, recipeId).cookbookIds);
+          allow create, update, delete: if isOwner(uid);
+        }
+
+        match /cooks/{cookId} {
+          allow read: if isOwner(uid) || membershipShared(userRecipe(uid, recipeId).cookbookIds);
+          allow create, update, delete: if isOwner(uid);
+        }
       }
     }
 

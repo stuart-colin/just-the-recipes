@@ -44,7 +44,7 @@ export default function LoginPage() {
         <CardHeader>
           <CardTitle>{mode === 'signin' ? 'Sign in' : 'Create account'}</CardTitle>
           <CardDescription>
-            Your recipes live in your own cookbook. Friends can sign up and share read-only links.
+            Your recipes live in your cookbooks. A friend with the link can save their own copy.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
