@@ -111,8 +111,8 @@ export const RECIPE_SORT_OPTIONS: { value: RecipeSortKey; label: string }[] = [
 
 export const RECIPE_FILTER_OPTIONS: { value: RecipeFilterKey; label: string }[] = [
   { value: 'topShelf', label: 'Top Shelf' },
-  { value: 'neverCooked', label: 'Never cooked' },
-  { value: 'cooked', label: 'Cooked' },
   { value: 'stale90', label: 'Stale' },
   { value: 'madeThisMonth', label: 'Fresh' },
+  { value: 'neverCooked', label: 'Never cooked' },
+  { value: 'cooked', label: 'Cooked' },
 ];
