@@ -3,6 +3,7 @@
  * shareOg: Hosting rewrites /s/** here. Everyone gets the app shell (index.html) with
  *   the share's link-preview tags, so bots see the preview and browsers run the app.
  * importRecipeUrl: signed-in callable that returns schema.org JSON-LD from a public recipe page.
+ * submitFeedback: App Check callable that stores a bug, idea, or confusion note and emails it.
  */
 const { onRequest, onCall, HttpsError } = require('firebase-functions/v2/https');
 const { initializeApp } = require('firebase-admin/app');
@@ -195,3 +196,6 @@ exports.shareOg = onRequest(
     res.status(meta.status).type('html').send(html);
   }
 );
+
+const { submitFeedback } = require('./submitFeedback');
+exports.submitFeedback = submitFeedback;

@@ -92,6 +92,16 @@ service cloud.firestore {
       }
     }
 
+    // Feedback is written only by the submitFeedback function. Clients cannot
+    // read other people's reports or invent the sender.
+    match /feedback/{reportId} {
+      allow read, write: if false;
+    }
+
+    match /feedbackRate/{key} {
+      allow read, write: if false;
+    }
+
     // Legacy collections: deny by default after migration
     match /recipes/{docId} {
       allow read, write: if false;
