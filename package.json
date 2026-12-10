@@ -13,6 +13,7 @@
     "migrate:cookbooks": "node scripts/migrate-to-cookbooks.mjs",
     "migrate:strip-ratings": "node scripts/strip-recipe-ratings.mjs",
     "backfill:search-text": "node scripts/backfill-recipe-search-text.mjs",
+    "admin:set": "node scripts/set-admin.mjs",
     "firebase": "firebase",
     "deploy:rules": "firebase deploy --only firestore:rules,firestore:indexes",
     "deploy:functions": "npm --prefix functions install && firebase deploy --only functions",

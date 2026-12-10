@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Folders, Pencil, Trash2 } from 'lucide-react';
+import { Folders, Pencil } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
 import { createCookbook, getCookbookById } from '@/lib/cookbookService';
@@ -196,18 +196,6 @@ export default function RecipePage() {
                 <Pencil />
               </Button>
             )}
-            {isOwner && (
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label={sharedWithOthers.length > 0 ? 'Remove from this cookbook' : 'Delete recipe'}
-                title={sharedWithOthers.length > 0 ? 'Remove from this cookbook' : 'Delete recipe'}
-                onClick={() => setConfirmDelete(true)}
-                disabled={isDeleting}
-              >
-                <Trash2 />
-              </Button>
-            )}
           </>
         }
       />
@@ -229,6 +217,11 @@ export default function RecipePage() {
             initialRecipe={recipe}
             submitLabel="Save changes"
             resetOnSuccess={false}
+            onCancel={() => setEditing(false)}
+            onDelete={() => {
+              setEditing(false);
+              setConfirmDelete(true);
+            }}
             onSubmit={async (data: RecipeInput) => {
               try {
                 const updated = await updateRecipeInCookbook(user?.uid || cookbook?.ownerId || '', cookbookId, recipe.id, data);

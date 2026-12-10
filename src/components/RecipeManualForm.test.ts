@@ -39,5 +39,27 @@ describe('RecipeManualForm', () => {
     expect(html).toContain('https://cdn.example.com/soup-2.jpg');
     expect(html).toContain('Add recipe');
     expect(html).not.toContain('>Qty<');
+    expect(html).not.toContain('Delete recipe');
+  });
+
+  it('puts delete on the left and cancel with save on the right', () => {
+    const html = renderToStaticMarkup(
+      createElement(RecipeManualForm, {
+        initialRecipe: { title: 'Soup' },
+        onSubmit: async () => true,
+        submitLabel: 'Save changes',
+        onCancel: () => {},
+        onDelete: () => {},
+      })
+    );
+
+    const footer = html.slice(html.indexOf('data-slot="dialog-footer"'));
+    const deleteAt = footer.indexOf('Delete recipe');
+    const cancelAt = footer.indexOf('>Cancel<');
+    const saveAt = footer.indexOf('Save changes');
+    expect(deleteAt).toBeGreaterThan(-1);
+    expect(cancelAt).toBeGreaterThan(deleteAt);
+    expect(saveAt).toBeGreaterThan(cancelAt);
+    expect(footer).toContain('justify-between');
   });
 });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useOwnedRecipeCounts } from '@/hooks/useOwnedRecipeCounts';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
@@ -96,20 +96,6 @@ export default function CookbooksPage() {
                   <Pencil />
                 </Button>
                 <CookbookShareActions cookbook={book} />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label={`Delete ${book.title}`}
-                  title="Delete cookbook"
-                  onClick={() => {
-                    setCreating(false);
-                    setEditing(null);
-                    setDeleting(book);
-                  }}
-                >
-                  <Trash2 />
-                </Button>
               </div>
             </div>
           </Card>
@@ -135,6 +121,16 @@ export default function CookbooksPage() {
           }
           await createCookbook(user.uid, title, description, icon);
         }}
+        onDelete={
+          editing
+            ? () => {
+                const book = editing;
+                setCreating(false);
+                setEditing(null);
+                setDeleting(book);
+              }
+            : undefined
+        }
       />
 
       <CookbookDeleteDialog

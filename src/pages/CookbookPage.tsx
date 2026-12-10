@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ClipboardList, FolderInput, FolderPlus, ListChecks, ListX, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { ClipboardList, FolderInput, FolderPlus, ListChecks, ListX, Pencil, Plus, X } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useCookbookRecipes } from '@/hooks/useCookbookRecipes';
 import { useToMakeListener } from '@/hooks/useToMakeListener';
@@ -201,29 +201,7 @@ export default function CookbookPage() {
           <div className="flex min-w-0 items-start gap-3">
             <CookbookIcon name={cookbook.icon} className="text-2xl" />
             <div className="min-w-0">
-              <div className="flex items-center gap-1">
               <h2 className="text-2xl font-semibold">{cookbook.title}</h2>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Edit cookbook"
-                title="Edit cookbook"
-                onClick={() => setEditingDetails(true)}
-              >
-                <Pencil />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Delete cookbook"
-                title="Delete cookbook"
-                onClick={() => setDeletingCookbook(true)}
-              >
-                <Trash2 />
-              </Button>
-              </div>
               {cookbook.description && (
                 <p className="mt-1 text-base font-normal whitespace-pre-wrap text-muted-foreground">
                   {cookbook.description}
@@ -282,6 +260,17 @@ export default function CookbookPage() {
             </Dialog>
 
             <CookbookShareActions cookbook={cookbook} onUpdated={setCookbook} />
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Edit cookbook"
+              title="Edit cookbook"
+              onClick={() => setEditingDetails(true)}
+            >
+              <Pencil />
+            </Button>
 
             <Button
               variant={selecting ? 'default' : 'outline'}
@@ -424,6 +413,10 @@ export default function CookbookPage() {
         onSubmit={async ({ title, description, icon }) => {
           const updated = await updateCookbookDetails(cookbook.id, { title, description, icon });
           setCookbook({ ...cookbook, title: updated.title, description: updated.description, icon: updated.icon });
+        }}
+        onDelete={() => {
+          setEditingDetails(false);
+          setDeletingCookbook(true);
         }}
       />
 

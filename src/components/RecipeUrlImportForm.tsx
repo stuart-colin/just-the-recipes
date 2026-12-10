@@ -10,9 +10,10 @@ import RecipeManualForm from './RecipeManualForm';
 
 interface RecipeUrlImportFormProps {
   onSubmit: (data: RecipeInput) => Promise<boolean>;
+  jsonUpload?: boolean;
 }
 
-const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
+const RecipeUrlImportForm = ({ onSubmit, jsonUpload = false }: RecipeUrlImportFormProps) => {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   const [previewData, setPreviewData] = useState<RecipeInput | null>(null);
@@ -28,7 +29,7 @@ const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
     setError('');
 
     if (!isAllowedHttpUrl(trimmed)) {
-      setError(messageForImportCode('invalid-url'));
+      setError(messageForImportCode('invalid-url', { jsonUpload }));
       return;
     }
 
@@ -39,7 +40,7 @@ const RecipeUrlImportForm = ({ onSubmit }: RecipeUrlImportFormProps) => {
       setPreviewKey((key) => key + 1);
     } catch (importError) {
       console.error('Recipe import failed', importError);
-      setError(messageForImportCode(importCodeFromError(importError)));
+      setError(messageForImportCode(importCodeFromError(importError), { jsonUpload }));
     } finally {
       setIsImporting(false);
     }

@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/button';
 import RecipeUploadForm from './RecipeUploadForm';
 import RecipeManualForm from './RecipeManualForm';
 import RecipeUrlImportForm from './RecipeUrlImportForm';
 import { addRecipeToCookbook } from '@/lib/recipeService';
+import { canUploadRecipeJson } from '@/lib/recipeJsonAccess';
 import type { RecipeInput } from '@/types';
 
 interface AddRecipeDialogContentProps {
@@ -13,12 +15,28 @@ interface AddRecipeDialogContentProps {
 }
 
 const AddRecipeDialogContent = ({ ownerId, cookbookId, onClose }: AddRecipeDialogContentProps) => {
+  const { user } = useAuth();
+  const [allowJson, setAllowJson] = useState(false);
   const [activeView, setActiveView] = useState<'url' | 'upload' | 'manual'>('url');
   const [submissionStatus, setSubmissionStatus] = useState<{
     message: string;
     type: '' | 'success' | 'error';
   }>({ message: '', type: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void canUploadRecipeJson(user).then((allowed) => {
+      if (!cancelled) setAllowJson(allowed);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!allowJson && activeView === 'upload') setActiveView('url');
+  }, [allowJson, activeView]);
 
   const handleRecipeSubmit = async (recipeData: RecipeInput): Promise<boolean> => {
     if (isSubmitting) return false;
@@ -51,13 +69,15 @@ const AddRecipeDialogContent = ({ ownerId, cookbookId, onClose }: AddRecipeDialo
         >
           From URL
         </Button>
-        <Button
-          variant={activeView === 'upload' ? 'default' : 'outline'}
-          onClick={() => setActiveView('upload')}
-          disabled={isSubmitting}
-        >
-          Upload JSON
-        </Button>
+        {allowJson && (
+          <Button
+            variant={activeView === 'upload' ? 'default' : 'outline'}
+            onClick={() => setActiveView('upload')}
+            disabled={isSubmitting}
+          >
+            Upload JSON
+          </Button>
+        )}
         <Button
           variant={activeView === 'manual' ? 'default' : 'outline'}
           onClick={() => setActiveView('manual')}
@@ -80,8 +100,10 @@ const AddRecipeDialogContent = ({ ownerId, cookbookId, onClose }: AddRecipeDialo
         </p>
       )}
 
-      {activeView === 'url' && <RecipeUrlImportForm onSubmit={handleRecipeSubmit} />}
-      {activeView === 'upload' && <RecipeUploadForm onSubmit={handleRecipeSubmit} />}
+      {activeView === 'url' && (
+        <RecipeUrlImportForm onSubmit={handleRecipeSubmit} jsonUpload={allowJson} />
+      )}
+      {allowJson && activeView === 'upload' && <RecipeUploadForm onSubmit={handleRecipeSubmit} />}
       {activeView === 'manual' && <RecipeManualForm onSubmit={handleRecipeSubmit} />}
     </div>
   );

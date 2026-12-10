@@ -1,5 +1,6 @@
 import { useEffect, useState, useReducer, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import { DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PlusCircle, XCircle } from 'lucide-react';
@@ -24,6 +25,9 @@ interface RecipeManualFormProps {
   initialRecipe?: RecipeInput;
   submitLabel?: string;
   resetOnSuccess?: boolean;
+  onCancel?: () => void;
+  onDelete?: () => void;
+  deleteLabel?: string;
 }
 
 function RecipePhoto({ url, alt }: { url: string; alt: string }) {
@@ -54,6 +58,9 @@ const RecipeManualForm = ({
   initialRecipe,
   submitLabel = 'Submit Recipe',
   resetOnSuccess = true,
+  onCancel,
+  onDelete,
+  deleteLabel = 'Delete recipe',
 }: RecipeManualFormProps) => {
   const [seed] = useState<RecipeFormState>(() =>
     initialRecipe ? recipeInputToFormState(initialRecipe) : createInitialRecipeState()
@@ -898,9 +905,27 @@ const RecipeManualForm = ({
         </p>
       )}
 
-      <Button type="submit" className="w-full" disabled={isSubmitting}>
-        {isSubmitting ? 'Saving…' : submitLabel}
-      </Button>
+      {onDelete ? (
+        <DialogFooter className="flex-row justify-between sm:justify-between">
+          <Button type="button" variant="destructive" onClick={onDelete} disabled={isSubmitting}>
+            {deleteLabel}
+          </Button>
+          <div className="flex gap-2">
+            {onCancel && (
+              <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+                Cancel
+              </Button>
+            )}
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? 'Saving…' : submitLabel}
+            </Button>
+          </div>
+        </DialogFooter>
+      ) : (
+        <Button type="submit" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? 'Saving…' : submitLabel}
+        </Button>
+      )}
     </form>
   );
 };

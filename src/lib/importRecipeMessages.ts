@@ -15,21 +15,22 @@ export function importCodeFromError(error: unknown): ImportCode | 'unknown' {
   return found ?? 'unknown';
 }
 
-export function messageForImportCode(code: string): string {
+export function messageForImportCode(code: string, options?: { jsonUpload?: boolean }): string {
+  const jsonHint = options?.jsonUpload ? ' JSON upload is still available.' : '';
   switch (code) {
     case 'invalid-url':
       return 'Enter a public http or https link.';
     case 'blocked-host':
       return 'That link points at a private address.';
     case 'no-jsonld':
-      return 'This page has no structured recipe data. JSON upload is still available.';
+      return `This page has no structured recipe data.${jsonHint}`;
     case 'no-recipe':
-      return 'This page has no structured recipe. JSON upload is still available.';
+      return `This page has no structured recipe.${jsonHint}`;
     case 'auth-required':
       return 'Sign in again to import a recipe.';
     case 'fetch-failed':
-      return "That page didn't respond. JSON upload is still available.";
+      return `That page didn't respond.${jsonHint}`;
     default:
-      return "Couldn't import that page. JSON upload is still available.";
+      return `Couldn't import that page.${jsonHint}`;
   }
 }

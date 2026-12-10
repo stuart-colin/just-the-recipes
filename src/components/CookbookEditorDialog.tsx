@@ -31,6 +31,7 @@ interface CookbookEditorFormProps {
   embedded?: boolean;
   savingRef?: MutableRefObject<boolean>;
   onCancel: () => void;
+  onDelete?: () => void;
   onSubmit: (values: CookbookEditorValues) => Promise<void>;
 }
 
@@ -43,6 +44,7 @@ export function CookbookEditorForm({
   embedded = false,
   savingRef,
   onCancel,
+  onDelete,
   onSubmit,
 }: CookbookEditorFormProps) {
   const [title, setTitle] = useState(initialTitle);
@@ -97,7 +99,7 @@ export function CookbookEditorForm({
         <div
           role="group"
           aria-labelledby={`${idPrefix}-icon-label`}
-          className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto"
+          className="flex flex-wrap gap-1.5"
         >
           <Button
             type="button"
@@ -144,13 +146,20 @@ export function CookbookEditorForm({
           {error}
         </p>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={busy}>
-          {busy ? (mode === 'create' ? 'Creating…' : 'Saving…') : mode === 'create' ? 'Create' : 'Save'}
-        </Button>
+      <DialogFooter className={mode === 'edit' && onDelete ? 'flex-row justify-between sm:justify-between' : undefined}>
+        {mode === 'edit' && onDelete && (
+          <Button type="button" variant="destructive" onClick={onDelete} disabled={busy}>
+            Delete cookbook
+          </Button>
+        )}
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={busy}>
+            {busy ? (mode === 'create' ? 'Creating…' : 'Saving…') : mode === 'create' ? 'Create' : 'Save'}
+          </Button>
+        </div>
       </DialogFooter>
     </form>
   );
@@ -163,6 +172,7 @@ interface CookbookEditorDialogProps {
   initialTitle?: string;
   initialDescription?: string;
   initialIcon?: string;
+  onDelete?: () => void;
   onSubmit: (values: CookbookEditorValues) => Promise<void>;
 }
 
@@ -173,6 +183,7 @@ export function CookbookEditorDialog({
   initialTitle = '',
   initialDescription = '',
   initialIcon,
+  onDelete,
   onSubmit,
 }: CookbookEditorDialogProps) {
   const saving = useRef(false);
@@ -200,6 +211,7 @@ export function CookbookEditorDialog({
           initialIcon={initialIcon}
           savingRef={saving}
           onCancel={requestClose}
+          onDelete={onDelete}
           onSubmit={async (values) => {
             await onSubmit(values);
             onOpenChange(false);

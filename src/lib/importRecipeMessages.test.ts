@@ -8,9 +8,11 @@ describe('importRecipeMessages', () => {
     expect(importCodeFromError(new Error('something else'))).toBe('unknown');
   });
 
-  it('points a missing recipe back at JSON upload', () => {
-    expect(messageForImportCode('no-recipe')).toMatch(/JSON upload/);
+  it('mentions JSON upload only for people who can use it', () => {
+    expect(messageForImportCode('no-recipe')).not.toMatch(/JSON upload/);
+    expect(messageForImportCode('no-recipe', { jsonUpload: true })).toMatch(/JSON upload/);
     expect(messageForImportCode('invalid-url')).toMatch(/http/);
-    expect(messageForImportCode('unknown')).toMatch(/JSON upload/);
+    expect(messageForImportCode('unknown')).not.toMatch(/JSON upload/);
+    expect(messageForImportCode('unknown', { jsonUpload: true })).toMatch(/JSON upload/);
   });
 });
