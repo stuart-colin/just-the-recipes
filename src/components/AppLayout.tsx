@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet } from 'react-router-dom';
+import { MessageSquare } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { AccountMenu } from '@/components/AccountMenu';
 import { FeedbackDialog } from '@/components/FeedbackDialog';
@@ -14,8 +15,16 @@ export function AppLayout() {
       <header>
         <div className="lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center">
           <div className="mb-3 flex min-h-8 items-center justify-end gap-2 lg:col-start-3 lg:row-start-1 lg:mb-0">
-            <Button type="button" variant="outline" size="sm" onClick={() => setFeedbackOpen(true)}>
-              Feedback
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              className="rounded-full"
+              aria-label="Feedback"
+              title="Feedback"
+              onClick={() => setFeedbackOpen(true)}
+            >
+              <MessageSquare />
             </Button>
             {user && <AccountMenu key={user.uid} user={user} onSignOut={() => void signOut()} />}
           </div>
