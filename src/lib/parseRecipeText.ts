@@ -237,11 +237,13 @@ function parseDetails(raw: string | undefined): Partial<RecipeInput> {
 
   for (const line of linesOf(raw)) {
     if (pending) {
-      if (!readDetail(stripMarker(line)) && assignDetail(meta, pending.field, pending.label, line)) {
-        pending = null;
+      // Keep a typed copy. `pending` is assigned in `consume`, so TypeScript
+      // otherwise treats this narrowed value as `never` after a function call.
+      const waiting: { field: DetailField; label: string } = pending;
+      pending = null;
+      if (!readDetail(stripMarker(line)) && assignDetail(meta, waiting.field, waiting.label, line)) {
         continue;
       }
-      pending = null;
     }
     const labeledAuthor = readAuthor(line);
     if (labeledAuthor && !meta.author) {
