@@ -3,6 +3,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/ui/button';
 import RecipeUploadForm from './RecipeUploadForm';
 import RecipeManualForm from './RecipeManualForm';
+import RecipePasteForm from './RecipePasteForm';
 import RecipeUrlImportForm from './RecipeUrlImportForm';
 import { addRecipeToCookbook } from '@/lib/recipeService';
 import { canUploadRecipeJson } from '@/lib/recipeJsonAccess';
@@ -17,7 +18,7 @@ interface AddRecipeDialogContentProps {
 const AddRecipeDialogContent = ({ ownerId, cookbookId, onClose }: AddRecipeDialogContentProps) => {
   const { user } = useAuth();
   const [allowJson, setAllowJson] = useState(false);
-  const [activeView, setActiveView] = useState<'url' | 'upload' | 'manual'>('url');
+  const [activeView, setActiveView] = useState<'url' | 'paste' | 'upload' | 'manual'>('url');
   const [submissionStatus, setSubmissionStatus] = useState<{
     message: string;
     type: '' | 'success' | 'error';
@@ -69,6 +70,13 @@ const AddRecipeDialogContent = ({ ownerId, cookbookId, onClose }: AddRecipeDialo
         >
           From URL
         </Button>
+        <Button
+          variant={activeView === 'paste' ? 'default' : 'outline'}
+          onClick={() => setActiveView('paste')}
+          disabled={isSubmitting}
+        >
+          Paste text
+        </Button>
         {allowJson && (
           <Button
             variant={activeView === 'upload' ? 'default' : 'outline'}
@@ -103,6 +111,7 @@ const AddRecipeDialogContent = ({ ownerId, cookbookId, onClose }: AddRecipeDialo
       {activeView === 'url' && (
         <RecipeUrlImportForm onSubmit={handleRecipeSubmit} jsonUpload={allowJson} />
       )}
+      {activeView === 'paste' && <RecipePasteForm onSubmit={handleRecipeSubmit} />}
       {allowJson && activeView === 'upload' && <RecipeUploadForm onSubmit={handleRecipeSubmit} />}
       {activeView === 'manual' && <RecipeManualForm onSubmit={handleRecipeSubmit} />}
     </div>

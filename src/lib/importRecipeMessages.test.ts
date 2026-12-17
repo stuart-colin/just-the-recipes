@@ -18,7 +18,7 @@ describe('importRecipeMessages', () => {
 
   it('points a blocked import at manual entry', () => {
     expect(messageForImportCode('import-blocked')).toBe(
-      'Import is blocked on this domain, please enter manually.'
+      'Import is blocked on this domain. Paste the recipe text or enter it manually.'
     );
     expect(messageForImportCode('import-blocked', { jsonUpload: true })).not.toMatch(/JSON/);
     expect(importCodeFromError(new Error('import-blocked'))).toBe('import-blocked');

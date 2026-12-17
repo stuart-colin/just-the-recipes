@@ -32,7 +32,7 @@ export function messageForImportCode(code: string, options?: { jsonUpload?: bool
     case 'fetch-failed':
       return `That page didn't respond.${jsonHint}`;
     case 'import-blocked':
-      return 'Import is blocked on this domain, please enter manually.';
+      return 'Import is blocked on this domain. Paste the recipe text or enter it manually.';
     default:
       return `Couldn't import that page.${jsonHint}`;
   }

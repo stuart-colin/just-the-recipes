@@ -26,6 +26,7 @@ interface RecipeManualFormProps {
   submitLabel?: string;
   resetOnSuccess?: boolean;
   onCancel?: () => void;
+  cancelLabel?: string;
   onDelete?: () => void;
   deleteLabel?: string;
 }
@@ -59,6 +60,7 @@ const RecipeManualForm = ({
   submitLabel = 'Submit Recipe',
   resetOnSuccess = true,
   onCancel,
+  cancelLabel = 'Cancel',
   onDelete,
   deleteLabel = 'Delete recipe',
 }: RecipeManualFormProps) => {
@@ -913,13 +915,22 @@ const RecipeManualForm = ({
           <div className="flex gap-2">
             {onCancel && (
               <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
-                Cancel
+                {cancelLabel}
               </Button>
             )}
             <Button type="submit" disabled={isSubmitting}>
               {isSubmitting ? 'Saving…' : submitLabel}
             </Button>
           </div>
+        </DialogFooter>
+      ) : onCancel ? (
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+            {cancelLabel}
+          </Button>
+          <Button type="submit" disabled={isSubmitting}>
+            {isSubmitting ? 'Saving…' : submitLabel}
+          </Button>
         </DialogFooter>
       ) : (
         <Button type="submit" className="w-full" disabled={isSubmitting}>

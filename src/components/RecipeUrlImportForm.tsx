@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { TriangleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -48,6 +49,10 @@ const RecipeUrlImportForm = ({ onSubmit, jsonUpload = false }: RecipeUrlImportFo
 
   return (
     <div className="space-y-4">
+    <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+      <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-600/80" aria-hidden="true" />
+      <span>Some sites protect their pages, so an import may not work.</span>
+    </p>
     <form onSubmit={handleImport} className="space-y-4">
       <div className="space-y-2">
         <Label htmlFor="recipeUrl">Recipe URL</Label>
