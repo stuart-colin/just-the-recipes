@@ -1,6 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export type CookbookVisibility = 'private' | 'unlisted';
+export type RecipeVisibility = 'private' | 'unlisted';
 
 export interface UserProfile {
   id: string;
@@ -78,6 +79,9 @@ export interface Recipe {
   /** Lowercased blob of title/author/categories/ingredient names for list search. */
   searchText?: string;
   slug: string;
+  /** Present after the recipe has been shared on its own. */
+  shareId?: string;
+  visibility?: RecipeVisibility;
   /** Denormalized from cook events. */
   timesCooked?: number;
   lastCookedAt?: Timestamp | Date;
@@ -108,6 +112,8 @@ export type RecipeSummary = Pick<
   | 'timesCooked'
   | 'lastCookedAt'
   | 'onTopShelf'
+  | 'shareId'
+  | 'visibility'
   | 'createdAt'
 >;
 
@@ -124,6 +130,8 @@ export type RecipeInput = Omit<
   | 'timesCooked'
   | 'lastCookedAt'
   | 'onTopShelf'
+  | 'shareId'
+  | 'visibility'
 > & {
   slug?: string;
 };

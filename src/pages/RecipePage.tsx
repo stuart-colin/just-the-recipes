@@ -15,7 +15,7 @@ import {
   updateRecipeInCookbook,
 } from '@/lib/recipeService';
 import { recipeDisplayTitle } from '@/lib/utils';
-import { CookbookShareActions } from '@/components/CookbookShareActions';
+import { RecipeShareActions } from '@/components/RecipeShareActions';
 import type { Cookbook, Recipe, RecipeInput } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
 import RecipeManualForm from '@/components/RecipeManualForm';
@@ -165,12 +165,8 @@ export default function RecipePage() {
         subtitle={alsoIn.length > 0 ? `Also in ${alsoIn.join(', ')}` : undefined}
         actions={
           <>
-            {cookbook && (
-              <CookbookShareActions
-                cookbook={cookbook}
-                recipeSlug={recipe.slug}
-                onUpdated={setCookbook}
-              />
+            {isOwner && user && (
+              <RecipeShareActions ownerId={user.uid} recipe={recipe} onUpdated={setRecipe} />
             )}
             {isOwner && (
               <Button

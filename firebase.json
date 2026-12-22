@@ -75,6 +75,10 @@
         "function": "shareOg"
       },
       {
+        "source": "/r/**",
+        "function": "shareOg"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

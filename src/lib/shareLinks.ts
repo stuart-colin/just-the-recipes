@@ -22,8 +22,8 @@ export function isShareCode(value: string): boolean {
 }
 
 /** The name segment is cosmetic: links are looked up by code, so renames never break them. */
-export function shareNameSegment(title: string): string {
-  return slugify(title) || 'cookbook';
+export function shareNameSegment(title: string, fallback = 'cookbook'): string {
+  return slugify(title) || fallback;
 }
 
 export function cookbookSharePath(cookbook: { title: string; shareId: string }): string {
@@ -32,4 +32,9 @@ export function cookbookSharePath(cookbook: { title: string; shareId: string }):
 
 export function recipeSharePath(cookbook: { title: string; shareId: string }, recipeSlug: string): string {
   return `${cookbookSharePath(cookbook)}/${encodeURIComponent(recipeSlug)}`;
+}
+
+/** A recipe shared on its own, without opening the cookbook. */
+export function soloRecipeSharePath(recipe: { title: string; shareId: string }): string {
+  return `/r/${shareNameSegment(recipe.title, 'recipe')}/${recipe.shareId}`;
 }

@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   setDoc,
+  updateDoc,
   getDoc,
   getDocs,
   query,
@@ -30,8 +31,10 @@ import {
   userRecipeBodyDocPath,
   userCooksCollectionPath,
   userCookDocPath,
+  recipeShareDocPath,
   COLLECTIONS,
 } from './firestorePaths';
+import { createShareCode, isShareCode } from './shareLinks';
 import { buildRecipeSearchText } from './recipeSearchText';
 import {
   addCookbookMembership,
@@ -41,7 +44,9 @@ import {
   removeCookbookMembership,
   replaceCookbookMembership,
 } from './recipeMembership';
-import type { Recipe, RecipeInput, RecipeSummary } from '@/types';
+import type { Recipe, RecipeInput, RecipeSummary, RecipeVisibility } from '@/types';
+
+const SHARE_CODE_ATTEMPTS = 3;
 
 /** Fields stored on the parent recipe doc (list/search projection). */
 const SUMMARY_KEYS = [
@@ -107,6 +112,52 @@ function collisionId(recipeId: string, cookbookId: string): string {
   return `${recipeId}__${cookbookId}`;
 }
 
+/** Share pages list these cookbook copies. Visitors cannot query the owner's library. */
+function cookbookCardFromSummary(data: Record<string, unknown>): Record<string, unknown> {
+  const card = { ...data };
+  delete card.cookbookIds;
+  delete card.legacyKeys;
+  return definedFields(card);
+}
+
+async function syncCookbookRecipeCards(
+  recipeId: string,
+  data: Record<string, unknown>,
+  nextIds: string[],
+  previousIds: string[] = []
+): Promise<void> {
+  const card = cookbookCardFromSummary(data);
+  const batch = writeBatch(db);
+  for (const cookbookId of nextIds) {
+    batch.set(doc(db, ...recipeDocPath(cookbookId, recipeId)), card);
+  }
+  for (const cookbookId of previousIds) {
+    if (!nextIds.includes(cookbookId)) {
+      batch.delete(doc(db, ...recipeDocPath(cookbookId, recipeId)));
+    }
+  }
+  await batch.commit();
+}
+
+async function deleteCookbookRecipeCards(recipeId: string, cookbookIds: string[]): Promise<void> {
+  if (cookbookIds.length === 0) return;
+  const batch = writeBatch(db);
+  for (const cookbookId of cookbookIds) {
+    batch.delete(doc(db, ...recipeDocPath(cookbookId, recipeId)));
+  }
+  await batch.commit();
+}
+
+async function syncCardsFromLibrary(ownerId: string, recipeId: string, previousIds: string[] = []): Promise<void> {
+  const snap = await getDoc(doc(db, ...userRecipeDocPath(ownerId, recipeId)));
+  if (!snap.exists()) {
+    await deleteCookbookRecipeCards(recipeId, previousIds);
+    return;
+  }
+  const data = snap.data() as Record<string, unknown>;
+  await syncCookbookRecipeCards(recipeId, data, normalizeCookbookIds(data.cookbookIds), previousIds);
+}
+
 function mapRecipeSummary(
   id: string,
   data: Record<string, unknown>,
@@ -134,6 +185,8 @@ function mapRecipeSummary(
     timesCooked: typeof data.timesCooked === 'number' ? data.timesCooked : 0,
     lastCookedAt: (data.lastCookedAt as RecipeSummary['lastCookedAt']) ?? undefined,
     onTopShelf: data.onTopShelf === true,
+    shareId: typeof data.shareId === 'string' ? data.shareId : undefined,
+    visibility: data.visibility === 'unlisted' ? 'unlisted' : 'private',
     createdAt: (data.createdAt as RecipeSummary['createdAt']) ?? undefined,
   };
 }
@@ -269,7 +322,7 @@ export function listenToOwnedRecipeCounts(
 
 /**
  * Live card list for one cookbook. Library recipes are the shared instance.
- * Older copies still stored under the cookbook are included until migration finishes.
+ * Cookbook copies are what visitors can list from a share link.
  */
 export function listenToCookbookRecipes(
   ownerId: string,
@@ -445,6 +498,75 @@ export async function getRecipeBySlug(
   return readLegacyRecipe(cookbookId, slug, ownerId);
 }
 
+export async function getRecipeById(ownerId: string, recipeId: string): Promise<Recipe | null> {
+  if (!ownerId || !recipeId) return null;
+  try {
+    return await readRecipeDoc(ownerId, recipeId);
+  } catch (err) {
+    if (isPermissionDenied(err)) return null;
+    throw err;
+  }
+}
+
+async function recipeShareCodeBelongsTo(code: string, ownerId: string, recipeId: string): Promise<boolean> {
+  if (!isShareCode(code)) return false;
+  const snap = await getDoc(doc(db, ...recipeShareDocPath(code)));
+  return snap.exists() && snap.data().ownerId === ownerId && snap.data().recipeId === recipeId;
+}
+
+/** Returns null for unknown codes and for recipes that are no longer shared. */
+export async function getRecipeByShareCode(code: string): Promise<Recipe | null> {
+  if (!isShareCode(code)) return null;
+  const share = await getDoc(doc(db, ...recipeShareDocPath(code)));
+  if (!share.exists()) return null;
+  const ownerId = String(share.data().ownerId ?? '');
+  const recipeId = String(share.data().recipeId ?? '');
+  if (!ownerId || !recipeId) return null;
+  const recipe = await getRecipeById(ownerId, recipeId);
+  if (!recipe || recipe.visibility !== 'unlisted' || recipe.shareId !== code) return null;
+  return recipe;
+}
+
+export async function updateRecipeVisibility(
+  ownerId: string,
+  recipeId: string,
+  visibility: RecipeVisibility
+): Promise<void> {
+  await updateDoc(doc(db, ...userRecipeDocPath(ownerId, recipeId)), {
+    visibility,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+/** Makes one recipe unlisted, claiming a share code the first time it is shared. */
+export async function shareRecipe(ownerId: string, recipe: Recipe): Promise<Recipe> {
+  if (await recipeShareCodeBelongsTo(recipe.shareId || '', ownerId, recipe.id)) {
+    await updateRecipeVisibility(ownerId, recipe.id, 'unlisted');
+    return { ...recipe, visibility: 'unlisted' };
+  }
+
+  for (let attempt = 1; ; attempt += 1) {
+    const code = createShareCode();
+    const batch = writeBatch(db);
+    batch.set(doc(db, ...recipeShareDocPath(code)), {
+      ownerId,
+      recipeId: recipe.id,
+      createdAt: serverTimestamp(),
+    });
+    batch.update(doc(db, ...userRecipeDocPath(ownerId, recipe.id)), {
+      shareId: code,
+      visibility: 'unlisted',
+      updatedAt: serverTimestamp(),
+    });
+    try {
+      await batch.commit();
+      return { ...recipe, shareId: code, visibility: 'unlisted' };
+    } catch (err) {
+      if (!isPermissionDenied(err) || attempt >= SHARE_CODE_ATTEMPTS) throw err;
+    }
+  }
+}
+
 export async function addRecipeToCookbook(
   ownerId: string,
   cookbookId: string,
@@ -464,6 +586,8 @@ export async function addRecipeToCookbook(
     cookbookIds: [cookbookId],
     timesCooked: 0,
     onTopShelf: false,
+    shareId: '',
+    visibility: 'private',
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -471,6 +595,7 @@ export async function addRecipeToCookbook(
 
   await setDoc(ref, summary);
   await setDoc(doc(db, ...userRecipeBodyDocPath(ownerId, ref.id)), body);
+  await syncCookbookRecipeCards(ref.id, summary, [cookbookId]);
 
   return mapRecipe(ref.id, summary, body, cookbookId);
 }
@@ -505,12 +630,15 @@ export async function updateRecipeInCookbook(
     onTopShelf: prev.onTopShelf === true,
     createdAt: prev.createdAt,
     lastCookedAt: prev.lastCookedAt,
+    shareId: typeof prev.shareId === 'string' ? prev.shareId : '',
+    visibility: prev.visibility === 'unlisted' ? 'unlisted' : 'private',
     updatedAt: serverTimestamp(),
   });
   const body = definedFields(pickKeys(payload, BODY_KEYS));
 
   await setDoc(recipeRef, summary);
   await setDoc(doc(db, ...userRecipeBodyDocPath(ownerId, id)), body);
+  await syncCookbookRecipeCards(id, summary, normalizeCookbookIds(prev.cookbookIds));
 
   return mapRecipe(id, { ...summary, updatedAt: new Date() }, body, cookbookId);
 }
@@ -536,11 +664,16 @@ export async function deleteRecipe(
   recipeId: string
 ): Promise<void> {
   const id = await ensureLibraryRecipe(ownerId, cookbookId, recipeId);
+  const existing = await getDoc(doc(db, ...userRecipeDocPath(ownerId, id)));
+  const cookbookIds = normalizeCookbookIds(existing.data()?.cookbookIds);
+  const shareId = typeof existing.data()?.shareId === 'string' ? String(existing.data()?.shareId) : '';
   await deleteCookDocs(ownerId, id);
   const batch = writeBatch(db);
   batch.delete(doc(db, ...userRecipeBodyDocPath(ownerId, id)));
   batch.delete(doc(db, ...userRecipeDocPath(ownerId, id)));
+  if (isShareCode(shareId)) batch.delete(doc(db, ...recipeShareDocPath(shareId)));
   await batch.commit();
+  await deleteCookbookRecipeCards(id, cookbookIds.length ? cookbookIds : [cookbookId]);
 }
 
 /**
@@ -553,6 +686,8 @@ export async function removeRecipeFromCookbook(
 ): Promise<'removed' | 'deleted'> {
   const id = await ensureLibraryRecipe(ownerId, cookbookId, recipeId);
   const ref = doc(db, ...userRecipeDocPath(ownerId, id));
+  const existing = await getDoc(ref);
+  const previousIds = normalizeCookbookIds(existing.data()?.cookbookIds);
   const outcome = await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('Recipe not found.');
@@ -563,11 +698,16 @@ export async function removeRecipeFromCookbook(
   });
   if (outcome === 'deleted') {
     await deleteCookDocs(ownerId, id);
+    const shareId = typeof existing.data()?.shareId === 'string' ? String(existing.data()?.shareId) : '';
     const batch = writeBatch(db);
     batch.delete(doc(db, ...userRecipeBodyDocPath(ownerId, id)));
     batch.delete(ref);
+    if (isShareCode(shareId)) batch.delete(doc(db, ...recipeShareDocPath(shareId)));
     await batch.commit();
+    await deleteCookbookRecipeCards(id, previousIds.length ? previousIds : [cookbookId]);
+    return outcome;
   }
+  await syncCardsFromLibrary(ownerId, id, previousIds);
   return outcome;
 }
 
@@ -586,6 +726,7 @@ export async function linkRecipeToCookbook(
     const next = addCookbookMembership(normalizeCookbookIds(snap.data().cookbookIds), toCookbookId);
     tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
   });
+  await syncCardsFromLibrary(ownerId, id);
   const recipe = await readRecipeDoc(ownerId, id, fromCookbookId);
   if (!recipe) throw new Error('Recipe not found.');
   return recipe;
@@ -652,6 +793,9 @@ export async function releaseCookbookRecipes(
     });
     if (updates.length) await batch.commit();
   }
+  for (const item of updates) {
+    await syncCardsFromLibrary(ownerId, item.ref.id, [cookbookId]);
+  }
   for (const recipeId of deletions) {
     await deleteRecipe(ownerId, cookbookId, recipeId);
   }
@@ -685,11 +829,14 @@ export async function setRecipeCookbooks(
   const next = replaceCookbookMembership(cookbookIds);
   const id = await ensureLibraryRecipe(ownerId, fromCookbookId, recipeId);
   const ref = doc(db, ...userRecipeDocPath(ownerId, id));
+  const previous = await getDoc(ref);
+  const previousIds = normalizeCookbookIds(previous.data()?.cookbookIds);
   await runTransaction(db, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('Recipe not found.');
     tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
   });
+  await syncCardsFromLibrary(ownerId, id, previousIds);
   const viewFrom = next.includes(fromCookbookId) ? fromCookbookId : next[0];
   const recipe = await readRecipeDoc(ownerId, id, viewFrom);
   if (!recipe) throw new Error('Recipe not found.');
@@ -715,6 +862,7 @@ export async function moveRecipeToCookbook(
     );
     tx.update(ref, { cookbookIds: next, updatedAt: serverTimestamp() });
   });
+  await syncCardsFromLibrary(ownerId, id, [fromCookbookId]);
   const recipe = await readRecipeDoc(ownerId, id, toCookbookId);
   if (!recipe) throw new Error('Recipe not found.');
   return recipe;

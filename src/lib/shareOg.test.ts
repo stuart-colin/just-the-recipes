@@ -5,7 +5,9 @@ import { slugify } from './utils';
 const require = createRequire(import.meta.url);
 const shareOg = require('../../functions/shareOg.js') as {
   slugify: (text: string) => string;
-  parseSharePath: (pathname: string) => { code: string; slug: string | null } | null;
+  parseSharePath: (
+    pathname: string
+  ) => { kind: 'cookbook' | 'recipe'; code: string; slug: string | null } | null;
   injectPreviewTags: (
     shellHtml: string,
     meta: { title: string; description: string; image: string; url: string }
@@ -33,15 +35,26 @@ const META = {
 
 describe('parseSharePath', () => {
   it('parses cookbook and recipe share paths', () => {
-    expect(shareOg.parseSharePath('/s/weeknight-dinners/x7k2m9q')).toEqual({ code: 'x7k2m9q', slug: null });
+    expect(shareOg.parseSharePath('/s/weeknight-dinners/x7k2m9q')).toEqual({
+      kind: 'cookbook',
+      code: 'x7k2m9q',
+      slug: null,
+    });
     expect(shareOg.parseSharePath('/s/weeknight-dinners/x7k2m9q/chocolate-chip-cookies')).toEqual({
+      kind: 'cookbook',
       code: 'x7k2m9q',
       slug: 'chocolate-chip-cookies',
+    });
+    expect(shareOg.parseSharePath('/r/weeknight-dinners/x7k2m9q')).toEqual({
+      kind: 'recipe',
+      code: 'x7k2m9q',
+      slug: null,
     });
   });
 
   it('ignores the name segment', () => {
     expect(shareOg.parseSharePath('/s/old-name/x7k2m9q')?.code).toBe('x7k2m9q');
+    expect(shareOg.parseSharePath('/r/old-name/x7k2m9q')?.code).toBe('x7k2m9q');
   });
 
   it('rejects old-style and malformed paths', () => {
@@ -50,6 +63,8 @@ describe('parseSharePath', () => {
     expect(shareOg.parseSharePath('/s/')).toBeNull();
     expect(shareOg.parseSharePath('/s/name/x7k2m9q/pie/extra')).toBeNull();
     expect(shareOg.parseSharePath('/s/name/x7k2m9q/%E0%A4%A')).toBeNull();
+    expect(shareOg.parseSharePath('/r/name/x7k2m9q/extra')).toBeNull();
+    expect(shareOg.parseSharePath('/r/name')).toBeNull();
   });
 });
 

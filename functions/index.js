@@ -1,6 +1,6 @@
 /**
  * Cloud Functions for Just the Recipes.
- * shareOg: Hosting rewrites /s/** here. Everyone gets the app shell (index.html) with
+ * shareOg: Hosting rewrites /s/** and /r/** here. Everyone gets the app shell (index.html) with
  *   the share's link-preview tags, so bots see the preview and browsers run the app.
  * importRecipeUrl: signed-in callable that returns schema.org JSON-LD from a public recipe page.
  * submitFeedback: App Check callable that stores a bug, idea, or confusion note and emails it.
@@ -13,6 +13,7 @@ const {
   parseSharePath,
   cookbookShareUrl,
   recipeShareUrl,
+  soloRecipeShareUrl,
   buildRecipeTitle,
   buildRecipeDescription,
   buildCookbookTitle,
@@ -80,7 +81,44 @@ async function loadSharedCookbook(code) {
   return { ref: bookSnap.ref, book };
 }
 
-async function loadShareMeta({ code, slug }) {
+async function loadSoloRecipeMeta(code) {
+  const share = await db.collection('recipeShares').doc(code).get();
+  const ownerId = share.exists ? share.get('ownerId') : null;
+  const recipeId = share.exists ? share.get('recipeId') : null;
+  if (!ownerId || !recipeId) {
+    return {
+      status: 404,
+      title: 'Shared recipe unavailable | Just the Recipes',
+      description: 'This shared recipe is private or no longer available on Just the Recipes.',
+      image: DEFAULT_IMAGE,
+      url: SITE_ORIGIN,
+    };
+  }
+
+  const recipeSnap = await db.collection('users').doc(String(ownerId)).collection('recipes').doc(String(recipeId)).get();
+  const recipe = recipeSnap.exists ? recipeSnap.data() : null;
+  if (!recipe || recipe.visibility !== 'unlisted' || recipe.shareId !== code) {
+    return {
+      status: 404,
+      title: 'Shared recipe unavailable | Just the Recipes',
+      description: 'This shared recipe is private or no longer available on Just the Recipes.',
+      image: DEFAULT_IMAGE,
+      url: SITE_ORIGIN,
+    };
+  }
+
+  return {
+    status: 200,
+    title: buildRecipeTitle(recipe),
+    description: buildRecipeDescription(recipe),
+    image: recipe.images?.main || DEFAULT_IMAGE,
+    url: soloRecipeShareUrl(SITE_ORIGIN, recipe, code),
+  };
+}
+
+async function loadShareMeta({ kind, code, slug }) {
+  if (kind === 'recipe') return loadSoloRecipeMeta(code);
+
   const shared = await loadSharedCookbook(code);
   if (!shared) {
     return {

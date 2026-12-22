@@ -5,9 +5,19 @@ import { Folders, Save } from 'lucide-react';
 import { useAuth } from '@/auth/AuthProvider';
 import { useUserCookbooks } from '@/hooks/useUserCookbooks';
 import { createCookbook, getCookbookByShareCode } from '@/lib/cookbookService';
-import { getRecipeBySlug, saveRecipeCopy, setRecipeCookbooks } from '@/lib/recipeService';
+import {
+  getRecipeByShareCode,
+  getRecipeBySlug,
+  saveRecipeCopy,
+  setRecipeCookbooks,
+} from '@/lib/recipeService';
 import { recipeCookbookIds } from '@/lib/recipeMembership';
-import { cookbookSharePath, recipeSharePath, shareNameSegment } from '@/lib/shareLinks';
+import {
+  cookbookSharePath,
+  recipeSharePath,
+  shareNameSegment,
+  soloRecipeSharePath,
+} from '@/lib/shareLinks';
 import type { Cookbook, Recipe } from '@/types';
 import RecipeDetail from '@/components/RecipeDetail';
 import { CookbookMembershipDialog } from '@/components/CookbookMembershipDialog';
@@ -23,6 +33,7 @@ export default function ShareRecipePage() {
   const location = useLocation();
   const { user } = useAuth();
   const { cookbooks, loading: cookbooksLoading } = useUserCookbooks(user?.uid);
+  const solo = !slug;
   const [cookbook, setCookbook] = useState<Cookbook | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +45,16 @@ export default function ShareRecipePage() {
     let cancelled = false;
     void (async () => {
       setLoading(true);
+      setError(null);
+      setCookbook(null);
+      setRecipe(null);
       try {
+        if (solo) {
+          const found = await getRecipeByShareCode(code);
+          if (!found) throw new Error('This shared recipe is unavailable or private.');
+          if (!cancelled) setRecipe(found);
+          return;
+        }
         const book = await getCookbookByShareCode(code);
         if (!book) throw new Error('This shared cookbook is unavailable or private.');
         if (!cancelled) setCookbook(book);
@@ -52,19 +72,32 @@ export default function ShareRecipePage() {
     return () => {
       cancelled = true;
     };
-  }, [code, slug]);
+  }, [code, slug, solo]);
 
   useEffect(() => {
-    if (cookbook && recipe && name !== shareNameSegment(cookbook.title)) {
+    if (!recipe) return;
+    if (solo) {
+      if (name !== shareNameSegment(recipe.title, 'recipe')) {
+        navigate(soloRecipeSharePath({ title: recipe.title, shareId: recipe.shareId || code }), {
+          replace: true,
+        });
+      }
+      return;
+    }
+    if (cookbook && name !== shareNameSegment(cookbook.title)) {
       navigate(recipeSharePath(cookbook, slug), { replace: true });
     }
-  }, [cookbook, recipe, name, slug, navigate]);
+  }, [cookbook, recipe, name, slug, solo, code, navigate]);
 
-  const backTo = cookbook ? cookbookSharePath(cookbook) : `/s/${name}/${code}`;
+  const backTo = solo ? undefined : cookbook ? cookbookSharePath(cookbook) : `/s/${name}/${code}`;
+  const backLabel = solo ? undefined : cookbook?.title || 'Shared cookbook';
+  const ownsRecipe = Boolean(user && recipe?.ownerId && recipe.ownerId === user.uid);
   const ownsCookbook = Boolean(user && cookbook && cookbook.ownerId === user.uid);
+  const ownerView = solo ? ownsRecipe : ownsCookbook;
+  const membershipCookbookId = cookbook?.id || (recipe ? recipeCookbookIds(recipe)[0] : '') || '';
 
   const handleSave = async (destCookbookId: string, destTitle?: string) => {
-    if (!user || !cookbook || !recipe) return;
+    if (!user || !recipe) return;
     const destName = cookbooks.find((book) => book.id === destCookbookId)?.title || destTitle;
     setSaving(true);
     try {
@@ -81,10 +114,10 @@ export default function ShareRecipePage() {
   };
 
   const handleMembership = async (cookbookIds: string[]) => {
-    if (!user || !cookbook || !recipe) return;
-    const updated = await setRecipeCookbooks(user.uid, cookbook.id, recipe.id, cookbookIds);
+    if (!user || !recipe || !membershipCookbookId) return;
+    const updated = await setRecipeCookbooks(user.uid, membershipCookbookId, recipe.id, cookbookIds);
     const nextIds = recipeCookbookIds(updated);
-    if (!nextIds.includes(cookbook.id)) {
+    if (!nextIds.includes(membershipCookbookId)) {
       toast.success('Removed from this cookbook');
       navigate(`/book/${nextIds[0]}/r/${encodeURIComponent(updated.slug)}`);
       return;
@@ -103,7 +136,7 @@ export default function ShareRecipePage() {
         title="Unavailable"
         message={error || 'Recipe not found.'}
         backTo={backTo}
-        backLabel="Shared cookbook"
+        backLabel={backLabel}
       />
     );
   }
@@ -112,17 +145,17 @@ export default function ShareRecipePage() {
     <div className="mt-6 space-y-6">
       <PageHeader
         backTo={backTo}
-        backLabel="Shared cookbook"
+        backLabel={backLabel}
         actions={
           user ? (
             <Button
               variant="outline"
               size="icon"
-              aria-label={ownsCookbook ? 'Cookbooks' : 'Save a copy'}
-              title={ownsCookbook ? 'Cookbooks' : 'Save a copy'}
+              aria-label={ownerView ? 'Cookbooks' : 'Save a copy'}
+              title={ownerView ? 'Cookbooks' : 'Save a copy'}
               onClick={() => setPickerOpen(true)}
             >
-              {ownsCookbook ? <Folders /> : <Save />}
+              {ownerView ? <Folders /> : <Save />}
             </Button>
           ) : (
             <Button variant="outline" size="icon" aria-label="Save a copy" title="Save a copy" asChild>
@@ -134,13 +167,13 @@ export default function ShareRecipePage() {
         }
       />
       <RecipeDetail selectedRecipe={recipe} readOnly />
-      {user && ownsCookbook && cookbook && (
+      {user && ownerView && membershipCookbookId && (
         <CookbookMembershipDialog
           open={pickerOpen}
           onOpenChange={setPickerOpen}
           cookbooks={cookbooks}
           memberIds={recipeCookbookIds(recipe)}
-          currentCookbookId={cookbook.id}
+          currentCookbookId={membershipCookbookId}
           loading={cookbooksLoading}
           onSave={handleMembership}
           onCreate={async ({ title, description, icon }) => {
@@ -149,7 +182,7 @@ export default function ShareRecipePage() {
           }}
         />
       )}
-      {user && !ownsCookbook && (
+      {user && !ownerView && (
         <CookbookPickerDialog
           open={pickerOpen}
           onOpenChange={setPickerOpen}

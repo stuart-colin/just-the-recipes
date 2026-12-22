@@ -41,7 +41,7 @@ export function AppLayout() {
             >
               <MessageSquare />
             </Button>
-            {user && <AccountMenu key={user.uid} user={user} onSignOut={() => void signOut()} />}
+            <AccountMenu key={user?.uid ?? 'signed-out'} user={user} onSignOut={() => void signOut()} />
           </div>
           <h1 className="text-center text-5xl font-bold font-brand text-primary lg:col-start-2 lg:row-start-1">
             <Link to={user ? '/' : '/login'}>Just the Recipes.</Link>

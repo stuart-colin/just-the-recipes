@@ -5,6 +5,7 @@ import {
   isShareCode,
   recipeSharePath,
   shareNameSegment,
+  soloRecipeSharePath,
 } from './shareLinks';
 
 describe('createShareCode', () => {
@@ -41,9 +42,13 @@ describe('share paths', () => {
     expect(recipeSharePath(cookbook, 'chocolate-chip-cookies')).toBe(
       '/s/weeknight-dinners/x7k2m9q/chocolate-chip-cookies'
     );
+    expect(soloRecipeSharePath({ title: 'Weeknight Dinners!', shareId: 'x7k2m9q' })).toBe(
+      '/r/weeknight-dinners/x7k2m9q'
+    );
   });
 
   it('falls back to a generic name when the title has no usable characters', () => {
     expect(shareNameSegment('!!!')).toBe('cookbook');
+    expect(shareNameSegment('!!!', 'recipe')).toBe('recipe');
   });
 });

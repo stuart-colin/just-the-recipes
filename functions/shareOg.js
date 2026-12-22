@@ -35,15 +35,24 @@ function slugify(text) {
     .replace(/-+$/, '');
 }
 
-function shareNameSegment(title) {
-  return slugify(title) || 'cookbook';
+function shareNameSegment(title, fallback = 'cookbook') {
+  return slugify(title) || fallback;
 }
 
-/** Parses /s/:name/:code and /s/:name/:code/:slug. The name segment is cosmetic. */
+/**
+ * Parses /s/:name/:code, /s/:name/:code/:slug, and /r/:name/:code.
+ * The name segment is cosmetic.
+ */
 function parseSharePath(pathname) {
   const parts = String(pathname || '')
     .split('/')
     .filter(Boolean);
+  if (parts[0] === 'r') {
+    if (parts.length !== 3) return null;
+    const code = parts[2];
+    if (!SHARE_CODE_PATTERN.test(code)) return null;
+    return { kind: 'recipe', code, slug: null };
+  }
   if (parts[0] !== 's' || parts.length < 3 || parts.length > 4) return null;
   const code = parts[2];
   if (!SHARE_CODE_PATTERN.test(code)) return null;
@@ -55,7 +64,7 @@ function parseSharePath(pathname) {
       return null;
     }
   }
-  return { code, slug };
+  return { kind: 'cookbook', code, slug };
 }
 
 function cookbookShareUrl(siteOrigin, book, code) {
@@ -64,6 +73,10 @@ function cookbookShareUrl(siteOrigin, book, code) {
 
 function recipeShareUrl(siteOrigin, book, code, slug) {
   return `${cookbookShareUrl(siteOrigin, book, code)}/${encodeURIComponent(slug)}`;
+}
+
+function soloRecipeShareUrl(siteOrigin, recipe, code) {
+  return `${siteOrigin}/r/${shareNameSegment(recipe.title || recipe.name, 'recipe')}/${code}`;
 }
 
 function joinParts(parts, sep = ' · ') {
@@ -76,6 +89,7 @@ function truncate(text) {
 
 function buildRecipeTitle(recipe, book) {
   const recipeTitle = recipe.title || recipe.name || 'Shared recipe';
+  if (!book) return `${recipeTitle} | Just the Recipes`;
   const bookTitle = book.title || 'Shared cookbook';
   return `${recipeTitle} · ${bookTitle} | Just the Recipes`;
 }
@@ -92,7 +106,7 @@ function buildRecipeDescription(recipe, book) {
   if (Array.isArray(recipe.categories) && recipe.categories.length) {
     bits.push(recipe.categories.slice(0, 3).join(', '));
   }
-  if (book.title) bits.push(`From ${book.title}`);
+  if (book?.title) bits.push(`From ${book.title}`);
   bits.push('Just the Recipes');
   return truncate(joinParts(bits));
 }
@@ -164,6 +178,7 @@ module.exports = {
   parseSharePath,
   cookbookShareUrl,
   recipeShareUrl,
+  soloRecipeShareUrl,
   buildRecipeTitle,
   buildRecipeDescription,
   buildCookbookTitle,

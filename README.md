@@ -55,10 +55,11 @@ npm run backfill:search-text
 ## Sharing
 
 - In a cookbook you own, click **Share cookbook** to set visibility to `unlisted` and copy `/s/:cookbook-name/:code`.
-- Recipe links: `/s/:cookbook-name/:code/:recipe-slug` (cookbook must be unlisted).
-- The 7-character code is claimed in `shares/{code}` the first time a cookbook is shared and never changes. The name segment is cosmetic, so links keep working after a rename.
-- Visitors with the link can read only; they cannot edit.
-- Hosting rewrites `/s/**` to the `shareOg` Cloud Function (`functions/`), which serves the app's `index.html` with chat/link-preview tags. Requires **Blaze** (pay-as-you-go; free usage is usually enough for a personal app):
+- Recipe links from a shared cookbook: `/s/:cookbook-name/:code/:recipe-slug` (cookbook must be unlisted).
+- On a recipe you own, click **Share recipe** to share that recipe only. The cookbook stays private. The link is `/r/:recipe-name/:code`.
+- Cookbook codes live in `shares/{code}`. Recipe-only codes live in `recipeShares/{code}`. The 7-character code is claimed the first time that cookbook or recipe is shared and never changes. The name segment is cosmetic, so links keep working after a rename.
+- Visitors with the link can read only; they cannot edit. Signed out, the profile circle still appears and offers **Sign in**.
+- Hosting rewrites `/s/**` and `/r/**` to the `shareOg` Cloud Function (`functions/`), which serves the app's `index.html` with chat/link-preview tags. Requires **Blaze** (pay-as-you-go; free usage is usually enough for a personal app):
   1. Upgrade: https://console.firebase.google.com/project/just-the-recipes/usage/details
   2. `npm run deploy:functions`
 

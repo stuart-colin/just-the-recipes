@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { User } from 'lucide-react';
 import type { User as AuthUser } from 'firebase/auth';
 import { Button } from '@/components/ui/button';
@@ -16,12 +17,21 @@ function googlePhotoUrl(user: AuthUser): string | null {
   return google?.photoURL ?? null;
 }
 
-export function AccountMenu({ user, onSignOut }: { user: AuthUser; onSignOut: () => void }) {
-  const photoUrl = googlePhotoUrl(user);
+export function AccountMenu({
+  user,
+  onSignOut,
+}: {
+  user: AuthUser | null;
+  onSignOut: () => void;
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const photoUrl = user ? googlePhotoUrl(user) : null;
   const [photoFailed, setPhotoFailed] = useState(false);
-  const name = user.displayName || user.email || 'Account';
-  const showEmail = Boolean(user.email && user.displayName && user.displayName !== user.email);
+  const name = user?.displayName || user?.email || 'Account';
+  const showEmail = Boolean(user?.email && user.displayName && user.displayName !== user.email);
   const showPhoto = Boolean(photoUrl) && !photoFailed;
+  const signInFrom = `${location.pathname}${location.search}`;
 
   return (
     <DropdownMenu>
@@ -31,7 +41,7 @@ export function AccountMenu({ user, onSignOut }: { user: AuthUser; onSignOut: ()
           variant="outline"
           size="icon-sm"
           className="relative overflow-hidden rounded-full p-0"
-          aria-label={`Account menu for ${name}`}
+          aria-label={user ? `Account menu for ${name}` : 'Account menu'}
         >
           {showPhoto ? (
             <img
@@ -47,20 +57,32 @@ export function AccountMenu({ user, onSignOut }: { user: AuthUser; onSignOut: ()
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="font-normal">
-          <span className="block truncate font-medium">{name}</span>
-          {showEmail && (
-            <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
-          )}
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() => {
-            onSignOut();
-          }}
-        >
-          Sign out
-        </DropdownMenuItem>
+        {user ? (
+          <>
+            <DropdownMenuLabel className="font-normal">
+              <span className="block truncate font-medium">{name}</span>
+              {showEmail && (
+                <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+              )}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => {
+                onSignOut();
+              }}
+            >
+              Sign out
+            </DropdownMenuItem>
+          </>
+        ) : (
+          <DropdownMenuItem
+            onSelect={() => {
+              navigate('/login', { state: { from: signInFrom === '/login' ? '/' : signInFrom } });
+            }}
+          >
+            Sign in
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
