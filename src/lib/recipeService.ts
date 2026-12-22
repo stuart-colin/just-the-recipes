@@ -297,7 +297,32 @@ function mergeRecipeLists(
   const byId = new Map<string, RecipeSummary>();
   for (const recipe of legacy) byId.set(recipe.id, recipe);
   for (const recipe of library) byId.set(recipe.id, recipe);
-  return [...byId.values()].sort((a, b) => a.title.localeCompare(b.title));
+
+  // A restored cookbook card can be forked as slug__cookbookId. Keep the original.
+  const bySlug = new Map<string, RecipeSummary>();
+  for (const recipe of byId.values()) {
+    const key = recipe.slug || recipe.id;
+    const current = bySlug.get(key);
+    if (!current || (current.id.includes('__') && !recipe.id.includes('__'))) {
+      bySlug.set(key, recipe);
+    }
+  }
+  return [...bySlug.values()].sort((a, b) => a.title.localeCompare(b.title));
+}
+
+function libraryLegacyKeys(data: Record<string, unknown> | undefined): string[] {
+  if (!Array.isArray(data?.legacyKeys)) return [];
+  return data.legacyKeys.filter((item): item is string => typeof item === 'string');
+}
+
+function isSameLibraryRecipe(
+  recipeId: string,
+  data: Record<string, unknown>,
+  legacyId: string,
+  legacySlug: string
+): boolean {
+  const slug = String(data.slug || recipeId);
+  return recipeId === legacyId || slug === legacySlug || slug === legacyId;
 }
 
 /** How many account recipes include each cookbook. A shared recipe counts in every book. */
@@ -905,24 +930,26 @@ async function migrateLegacySnapshot(
   const legacyId = legacySnap.id;
   const key = legacyKey(cookbookId, legacyId);
   const data = legacySnap.data() as Record<string, unknown>;
+  const legacySlug = String(data.slug || legacyId);
   const primaryRef = doc(db, ...userRecipeDocPath(ownerId, legacyId));
   const primary = await getDoc(primaryRef);
-  const primaryKeys = Array.isArray(primary.data()?.legacyKeys)
-    ? (primary.data()?.legacyKeys as unknown[])
-    : [];
+  const primaryData = primary.exists() ? (primary.data() as Record<string, unknown>) : undefined;
+  const primaryKeys = libraryLegacyKeys(primaryData);
 
   let targetId = legacyId;
   let targetExists = primary.exists();
   if (primary.exists() && !primaryKeys.includes(key)) {
-    targetId = collisionId(legacyId, cookbookId);
-    targetExists = (await getDoc(doc(db, ...userRecipeDocPath(ownerId, targetId)))).exists();
+    // Same slug means this is the library recipe the card was copied from, not a new recipe.
+    if (!(primaryData && isSameLibraryRecipe(primary.id, primaryData, legacyId, legacySlug))) {
+      targetId = collisionId(legacyId, cookbookId);
+      targetExists = (await getDoc(doc(db, ...userRecipeDocPath(ownerId, targetId)))).exists();
+    }
   }
 
   const targetRef = doc(db, ...userRecipeDocPath(ownerId, targetId));
   const targetSnap = targetExists ? await getDoc(targetRef) : null;
-  const targetKeys = Array.isArray(targetSnap?.data()?.legacyKeys)
-    ? (targetSnap?.data()?.legacyKeys as unknown[])
-    : [];
+  const targetData = targetSnap?.exists() ? (targetSnap.data() as Record<string, unknown>) : undefined;
+  const targetKeys = libraryLegacyKeys(targetData);
   // The live site still lists cookbooks/{id}/recipes. Leave that copy in place.
   if (targetExists && targetKeys.includes(key)) return targetId;
 
@@ -935,7 +962,13 @@ async function migrateLegacySnapshot(
       ownerId,
       slug: String(data.slug || legacyId),
       cookbookIds: [cookbookId],
-      legacyKeys: [...existingKeys.filter((item) => typeof item === 'string'), key],
+      legacyKeys: [...existingKeys, key],
+    });
+  } else if (targetData) {
+    await updateDoc(targetRef, {
+      cookbookIds: addCookbookMembership(normalizeCookbookIds(targetData.cookbookIds), cookbookId),
+      legacyKeys: [...targetKeys, key],
+      updatedAt: serverTimestamp(),
     });
   }
 
@@ -988,10 +1021,11 @@ export function migrateCookbookRecipes(ownerId: string, cookbookId: string): Pro
     }
     const copied = new Set<string>();
     for (const libraryDoc of libraryDocs.docs) {
-      const keys = libraryDoc.data().legacyKeys;
-      if (!Array.isArray(keys)) continue;
-      for (const item of keys) {
-        if (typeof item === 'string') copied.add(item);
+      const data = libraryDoc.data();
+      copied.add(legacyKey(cookbookId, libraryDoc.id));
+      if (typeof data.slug === 'string' && data.slug) copied.add(legacyKey(cookbookId, data.slug));
+      for (const item of libraryLegacyKeys(data as Record<string, unknown>)) {
+        copied.add(item);
       }
     }
     const snaps = await getDocs(collection(db, ...recipesCollectionPath(cookbookId)));
